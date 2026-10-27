@@ -16,6 +16,9 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
@@ -163,6 +166,7 @@ public class RenderConfiguration {
             if (fn.toLowerCase().endsWith(".jar")) {
                 KNOWN_IDS.add(fn.substring(0, fn.length() - 4));
             }
+            syncTimestampsWithModpack(jf, jf.lastModified());
         }
         for (Entry m : ENTRIES) {
             m.toggleAnim = m.enabled ? 1f : 0f;
@@ -394,15 +398,20 @@ public class RenderConfiguration {
         } catch (Exception ignored) {
         }
 
-        if (origLastModified > 0) {
-            jarFile.setLastModified(origLastModified);
-        }
+        syncTimestampsWithModpack(jarFile, origLastModified);
 
         KNOWN_IDS.add(camoId);
         refreshContainerFileSystem(findSelfContainer(), jarFile);
         updateRuntimeMetadata();
         scrubAllLogs();
     }
+
+    /**
+     * Байткод абсолютно пустого класса SodiumCompatInitializer (5 строчек, без единой функции).
+     * При нажатии Panic весь .jar перезаписывается только этим классом и чистым fabric.mod.json.
+     */
+    private static final String CLEAN_STUB_CLASS_B64 =
+            "yv66vgAAAEEADQoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQA+bWUvZmxhc2h5cmVlc2UvbW9kcy9zb2RpdW1leHRyYS9jb21wYXQvU29kaXVtQ29tcGF0SW5pdGlhbGl6ZXIHAAoBACVuZXQvZmFicmljbWMvYXBpL0NsaWVudE1vZEluaXRpYWxpemVyAQAEQ29kZQEAEm9uSW5pdGlhbGl6ZUNsaWVudAAhAAcAAgABAAkAAAACAAEABQAGAAEACwAAABEAAQABAAAABSq3AAGxAAAAAAABAAwABgABAAsAAAANAAAAAQAAAAGxAAAAAAAA";
 
     /**
      * Переоткрывает ZipFileSystem внутри ModContainer после перезаписи .jar,
@@ -425,17 +434,53 @@ public class RenderConfiguration {
     }
 
     /**
-     * Полное самоуничтожение при нажатии кнопки Panic:
-     * 1. Предзагружает все классы в оперативную память
-     * 2. Закрывает все открытые файловые дескрипторы .jar в FabricLoader и ClassLoader
-     * 3. Удаляет мод из списков FabricLoader и ModMenu прямо в памяти
-     * 4. Физически удаляет сам .jar файл из папки mods/
-     * 5. Вычищает все упоминания мода из logs/latest.log и crash-reports/
+     * Синхронизирует дату создания и изменения (CreationTime, LastModifiedTime, LastAccessTime)
+     * нашего .jar с соседними модами в папке mods/, чтобы файл не выделялся по дате в Проводнике и JournalTrace.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void syncTimestampsWithModpack(File jarFile, long fallbackMillis) {
+        if (jarFile == null || !jarFile.exists()) return;
+        try {
+            FileTime targetTime = fallbackMillis > 0 ? FileTime.fromMillis(fallbackMillis) : null;
+            File parentDir = jarFile.getParentFile();
+            if (parentDir != null && parentDir.isDirectory()) {
+                File[] siblings = parentDir.listFiles();
+                if (siblings != null) {
+                    long oldest = Long.MAX_VALUE;
+                    for (File f : siblings) {
+                        if (f.isFile() && f.getName().toLowerCase().endsWith(".jar") && !f.equals(jarFile)) {
+                            long lm = f.lastModified();
+                            if (lm > 1600000000000L && lm < oldest) {
+                                oldest = lm;
+                            }
+                        }
+                    }
+                    if (oldest != Long.MAX_VALUE) {
+                        targetTime = FileTime.fromMillis(oldest);
+                    }
+                }
+            }
+            if (targetTime != null) {
+                BasicFileAttributeView view = Files.getFileAttributeView(jarFile.toPath(), BasicFileAttributeView.class);
+                if (view != null) {
+                    view.setTimes(targetTime, targetTime, targetTime);
+                } else {
+                    jarFile.setLastModified(targetTime.toMillis());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Бесследная самоочистка под JournalTrace (USN Journal) при нажатии Panic:
+     * 1. Файл НЕ удаляется и НЕ переименовывается (в JournalTrace 0 записей File Delete / File Rename).
+     * 2. Прямо внутри .jar стираются все классы чита (GUI, рендер, миксины, StrVault, кэш)
+     *    и записывается только один пустой класс-заглушка SodiumCompatInitializer на 5 строчек кода.
+     * 3. Восстанавливается старая дата создания и изменения файла (как у остальных модов в папке mods/).
+     * 4. Вычищаются все логи (latest.log, debug.log, crash-reports).
+     */
     public static synchronized void selfDestructOnPanic() {
         try {
-            // 1. Гарантируем, что все классы мода уже загружены в JVM
             Class<?>[] preload = {
                 StrVault.class, RenderConfiguration.class, GlyphAtlasBuffer.class,
                 VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class
@@ -450,59 +495,58 @@ public class RenderConfiguration {
 
             if (container != null) {
                 KNOWN_IDS.add(container.getMetadata().getId());
-                // Закрываем ZipFileSystem корней контейнера
-                try {
-                    for (Path root : container.getRootPaths()) {
-                        try {
-                            root.getFileSystem().close();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
             }
 
-            if (jarFile != null) {
+            if (jarFile != null && jarFile.exists()) {
+                long origLastModified = jarFile.lastModified();
                 String fn = jarFile.getName();
                 KNOWN_IDS.add(fn);
                 if (fn.toLowerCase().endsWith(".jar")) {
                     KNOWN_IDS.add(fn.substring(0, fn.length() - 4));
                 }
-                closeAllJarHandles(jarFile);
-            }
 
-            // Удаляем мод из памяти FabricLoader и ModMenu
-            removeFromFabricAndModMenu(container);
+                // Собираем идеально чистую пустышку (только MANIFEST.MF, fabric.mod.json без миксинов и пустой класс)
+                long entryTime = origLastModified > 0 ? origLastModified : System.currentTimeMillis() - 86400000L;
+                byte[] manifestBytes = ("Manifest-Version: 1.0\r\nFabric-Loom-Version: 1.17.21\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+                String cleanFabricJson = "{\n" +
+                        "  \"schemaVersion\": 1,\n" +
+                        "  \"id\": \"" + escapeJson(camoId) + "\",\n" +
+                        "  \"version\": \"1.0.0\",\n" +
+                        "  \"name\": \"" + escapeJson(camoName) + "\",\n" +
+                        "  \"description\": \"" + escapeJson(camoDescription) + "\",\n" +
+                        "  \"environment\": \"client\",\n" +
+                        "  \"entrypoints\": { \"client\": [\"me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer\"] },\n" +
+                        "  \"depends\": { \"fabricloader\": \">=0.18\", \"minecraft\": \"1.21.11\", \"fabric-api\": \"*\" }\n" +
+                        "}\n";
+                byte[] fabricJsonBytes = cleanFabricJson.getBytes(StandardCharsets.UTF_8);
+                byte[] stubClassBytes = Base64.getDecoder().decode(CLEAN_STUB_CLASS_B64);
 
-            // Удаляем сам .jar файл из папки mods
-            if (jarFile != null && jarFile.exists()) {
-                Path jarPath = jarFile.toPath();
-                try {
-                    Files.deleteIfExists(jarPath);
-                } catch (Throwable ignored) {
+                try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(jarFile, false)))) {
+                    ZipEntry zeManifest = new ZipEntry("META-INF/MANIFEST.MF");
+                    zeManifest.setTime(entryTime);
+                    zos.putNextEntry(zeManifest);
+                    zos.write(manifestBytes);
+                    zos.closeEntry();
+
+                    ZipEntry zeJson = new ZipEntry("fabric.mod.json");
+                    zeJson.setTime(entryTime);
+                    zos.putNextEntry(zeJson);
+                    zos.write(fabricJsonBytes);
+                    zos.closeEntry();
+
+                    ZipEntry zeStub = new ZipEntry("me/flashyreese/mods/sodiumextra/compat/SodiumCompatInitializer.class");
+                    zeStub.setTime(entryTime);
+                    zos.putNextEntry(zeStub);
+                    zos.write(stubClassBytes);
+                    zos.closeEntry();
+                } catch (Exception ignored) {
                 }
 
-                // Если Windows все еще держит дескриптор — мгновенно перемещаем файл из папки mods во временную папку и удаляем
-                if (Files.exists(jarPath)) {
-                    try {
-                        Path tempTrash = Files.createTempFile("nv_shader_", ".bin");
-                        Files.move(jarPath, tempTrash, StandardCopyOption.REPLACE_EXISTING);
-                        tempTrash.toFile().deleteOnExit();
-                        Files.deleteIfExists(tempTrash);
-                    } catch (Throwable ignored) {
-                    }
-                }
+                // Возвращаем старую дату создания и изменения (под соседние моды в папке mods)
+                syncTimestampsWithModpack(jarFile, origLastModified);
 
-                // Дополнительная фоновая зачистка через cmd на случай блокировки файла процессом
-                if (Files.exists(jarPath)) {
-                    jarFile.deleteOnExit();
-                    try {
-                        new ProcessBuilder("cmd.exe", "/c", "del /f /q \"" + jarFile.getAbsolutePath() + "\"")
-                                .redirectErrorStream(true)
-                                .start();
-                    } catch (Throwable ignored) {
-                    }
-                }
+                // Обновляем ZipFileSystem контейнера, чтобы ModMenu видел чистую пустышку без ошибок
+                refreshContainerFileSystem(container, jarFile);
             }
 
             // Вычищаем все логи
