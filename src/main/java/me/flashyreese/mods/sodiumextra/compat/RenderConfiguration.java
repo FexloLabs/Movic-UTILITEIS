@@ -415,14 +415,65 @@ public class RenderConfiguration {
         }
     }
 
+    /**
+     * Обновляет ID, Name и Description мода прямо во время работы игры (без перезапуска),
+     * а также регистрирует новый ID в карте модов FabricLoader и ModMenu, чтобы ModMenu не крашил.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private static void updateRuntimeMetadata() {
         try {
             ModContainer container = findSelfContainer();
             if (container == null) return;
             ModMetadata meta = container.getMetadata();
-            setFieldIfPresent(meta, "id", camoId);
+            String oldId = meta.getId();
+
+            // Обновляем имя и описание в памяти
             setFieldIfPresent(meta, "name", camoName);
             setFieldIfPresent(meta, "description", camoDescription);
+
+            // Обновляем ID в FabricLoaderImpl.modMap, чтобы FabricLoader.getInstance().getModContainer(camoId) находил наш мод
+            Object loader = FabricLoader.getInstance();
+            Class<?> lCls = loader.getClass();
+            while (lCls != null && lCls != Object.class) {
+                for (Field f : lCls.getDeclaredFields()) {
+                    if (Map.class.isAssignableFrom(f.getType())) {
+                        try {
+                            f.setAccessible(true);
+                            Map map = (Map) f.get(loader);
+                            if (map != null && (map.containsKey(oldId) || map.containsValue(container))) {
+                                map.put(camoId, container);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                lCls = lCls.getSuperclass();
+            }
+
+            // Меняем поле id внутри метаданных и проверяем, что FabricLoader видит контейнер по новому ID
+            setFieldIfPresent(meta, "id", camoId);
+            if (FabricLoader.getInstance().getModContainer(camoId).isEmpty()) {
+                // Если карта FabricLoader неизменяемая, оставляем старый ID в памяти (новый ID вступит в силу из fabric.mod.json при перезаходе)
+                setFieldIfPresent(meta, "id", oldId);
+            } else {
+                // Обновляем кэш ModMenu (если ModMenu установлен)
+                try {
+                    Class<?> modMenuCls = Class.forName("com.terraformersmc.modmenu.ModMenu");
+                    for (String mapField : new String[]{"MODS", "ROOT_MODS"}) {
+                        try {
+                            Field mf = modMenuCls.getDeclaredField(mapField);
+                            mf.setAccessible(true);
+                            Map mmMap = (Map) mf.get(null);
+                            if (mmMap != null && mmMap.containsKey(oldId)) {
+                                Object modObj = mmMap.get(oldId);
+                                mmMap.put(camoId, modObj);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
         } catch (Throwable ignored) {
         }
     }
