@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "sodium-compat",
+  "version": "1.0.0",
+  "name": "Sodium Compat",
+  "description": "Compatibility and frame-pacing bridge for Sodium rendering pipeline.",
+  "environment": "client",
+  "entrypoints": { "client": ["me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer"] },
+  "mixins": ["sodium-compat.mixins.json"],
+  "depends": { "fabricloader": ">=0.18", "minecraft": "1.21.11", "fabric-api": "*" }
+}

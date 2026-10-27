@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "me.flashyreese.mods.sodiumextra.compat.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "FogEnvironmentMixin",
+    "GuiDepthBufferMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
