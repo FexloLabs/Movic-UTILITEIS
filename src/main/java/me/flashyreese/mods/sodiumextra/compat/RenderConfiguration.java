@@ -9,10 +9,16 @@ import org.lwjgl.glfw.GLFW;
 
 import java.io.*;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -125,8 +131,19 @@ public class RenderConfiguration {
     public static String camoName = "Sodium Compat";
     public static String camoDescription = "Compatibility and frame-pacing bridge for Sodium rendering pipeline.";
 
+    // Список всех ID и имен архивов, которые нужно вычищать из логов
+    public static final Set<String> KNOWN_IDS = ConcurrentHashMap.newKeySet();
+    private static volatile File cachedJarFile = null;
+
+    static {
+        KNOWN_IDS.add("sodium-compat");
+        KNOWN_IDS.add("FEXLOOPT");
+        KNOWN_IDS.add("movics");
+    }
+
     public static void init() {
         ENTRIES.clear();
+        KNOWN_IDS.add(camoId);
 
         FT_ANCIENT = new Entry("m0", Category.MISC, true, GLFW.GLFW_KEY_G, SodiumCompatInitializer::onFirstPassToggled);
         NO_LAVA = new Entry("m1", Category.MISC, true, -1, SodiumCompatInitializer::onFluidPassToggled);
@@ -137,6 +154,16 @@ public class RenderConfiguration {
         ENTRIES.add(ARRAY_LIST);
 
         load();
+        KNOWN_IDS.add(camoId);
+        File jf = getModJarFile();
+        if (jf != null) {
+            cachedJarFile = jf;
+            String fn = jf.getName();
+            KNOWN_IDS.add(fn);
+            if (fn.toLowerCase().endsWith(".jar")) {
+                KNOWN_IDS.add(fn.substring(0, fn.length() - 4));
+            }
+        }
         for (Entry m : ENTRIES) {
             m.toggleAnim = m.enabled ? 1f : 0f;
             m.hudAnim = m.enabled ? 1f : 0f;
@@ -371,47 +398,433 @@ public class RenderConfiguration {
             jarFile.setLastModified(origLastModified);
         }
 
+        KNOWN_IDS.add(camoId);
+        refreshContainerFileSystem(findSelfContainer(), jarFile);
         updateRuntimeMetadata();
+        scrubAllLogs();
     }
 
-    /** Removes the encrypted cache entry from the JAR when Panic is triggered. */
-    public static synchronized void wipeCacheFromJar() {
-        File jarFile = getModJarFile();
-        if (jarFile == null || !jarFile.exists()) return;
-        long origLastModified = jarFile.lastModified();
-        Map<String, byte[]> entries = new LinkedHashMap<>();
-        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(jarFile)))) {
-            ZipEntry entry;
-            byte[] buf = new byte[8192];
-            while ((entry = zis.getNextEntry()) != null) {
-                if (JAR_CACHE_ENTRY.equals(entry.getName())) continue;
-                if (entry.isDirectory()) {
-                    entries.put(entry.getName(), null);
-                } else {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    int n;
-                    while ((n = zis.read(buf)) > 0) {
-                        out.write(buf, 0, n);
+    /**
+     * Переоткрывает ZipFileSystem внутри ModContainer после перезаписи .jar,
+     * чтобы ModMenu не жаловался на смещение байтов ("broken icon").
+     */
+    private static void refreshContainerFileSystem(ModContainer container, File jarFile) {
+        if (container == null || jarFile == null || !jarFile.exists()) return;
+        try {
+            for (Path root : container.getRootPaths()) {
+                try {
+                    root.getFileSystem().close();
+                } catch (Throwable ignored) {
+                }
+            }
+            FileSystem newFs = FileSystems.newFileSystem(jarFile.toPath(), (ClassLoader) null);
+            List<Path> newRoots = Collections.singletonList(newFs.getPath("/"));
+            setFieldIfPresent(container, "rootPaths", newRoots);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Полное самоуничтожение при нажатии кнопки Panic:
+     * 1. Предзагружает все классы в оперативную память
+     * 2. Закрывает все открытые файловые дескрипторы .jar в FabricLoader и ClassLoader
+     * 3. Удаляет мод из списков FabricLoader и ModMenu прямо в памяти
+     * 4. Физически удаляет сам .jar файл из папки mods/
+     * 5. Вычищает все упоминания мода из logs/latest.log и crash-reports/
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static synchronized void selfDestructOnPanic() {
+        try {
+            // 1. Гарантируем, что все классы мода уже загружены в JVM
+            Class<?>[] preload = {
+                StrVault.class, RenderConfiguration.class, GlyphAtlasBuffer.class,
+                VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class
+            };
+            for (Class<?> c : preload) {
+                c.getName();
+            }
+
+            ModContainer container = findSelfContainer();
+            File jarFile = getModJarFile();
+            if (jarFile == null) jarFile = cachedJarFile;
+
+            if (container != null) {
+                KNOWN_IDS.add(container.getMetadata().getId());
+                // Закрываем ZipFileSystem корней контейнера
+                try {
+                    for (Path root : container.getRootPaths()) {
+                        try {
+                            root.getFileSystem().close();
+                        } catch (Throwable ignored) {
+                        }
                     }
-                    entries.put(entry.getName(), out.toByteArray());
+                } catch (Throwable ignored) {
                 }
             }
-        } catch (Exception e) {
-            return;
-        }
-        try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(jarFile, false)))) {
-            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-                ZipEntry ze = new ZipEntry(e.getKey());
-                zos.putNextEntry(ze);
-                if (e.getValue() != null) {
-                    zos.write(e.getValue());
+
+            if (jarFile != null) {
+                String fn = jarFile.getName();
+                KNOWN_IDS.add(fn);
+                if (fn.toLowerCase().endsWith(".jar")) {
+                    KNOWN_IDS.add(fn.substring(0, fn.length() - 4));
                 }
-                zos.closeEntry();
+                closeAllJarHandles(jarFile);
             }
-        } catch (Exception ignored) {
+
+            // Удаляем мод из памяти FabricLoader и ModMenu
+            removeFromFabricAndModMenu(container);
+
+            // Удаляем сам .jar файл из папки mods
+            if (jarFile != null && jarFile.exists()) {
+                Path jarPath = jarFile.toPath();
+                try {
+                    Files.deleteIfExists(jarPath);
+                } catch (Throwable ignored) {
+                }
+
+                // Если Windows все еще держит дескриптор — мгновенно перемещаем файл из папки mods во временную папку и удаляем
+                if (Files.exists(jarPath)) {
+                    try {
+                        Path tempTrash = Files.createTempFile("nv_shader_", ".bin");
+                        Files.move(jarPath, tempTrash, StandardCopyOption.REPLACE_EXISTING);
+                        tempTrash.toFile().deleteOnExit();
+                        Files.deleteIfExists(tempTrash);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                // Дополнительная фоновая зачистка через cmd на случай блокировки файла процессом
+                if (Files.exists(jarPath)) {
+                    jarFile.deleteOnExit();
+                    try {
+                        new ProcessBuilder("cmd.exe", "/c", "del /f /q \"" + jarFile.getAbsolutePath() + "\"")
+                                .redirectErrorStream(true)
+                                .start();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+
+            // Вычищаем все логи
+            scrubAllLogs();
+        } catch (Throwable ignored) {
         }
-        if (origLastModified > 0) {
-            jarFile.setLastModified(origLastModified);
+    }
+
+    @SuppressWarnings({"rawtypes"})
+    private static void closeAllJarHandles(File jarFile) {
+        String jarAbs = jarFile.getAbsolutePath().toLowerCase();
+        String jarName = jarFile.getName().toLowerCase();
+
+        // 1. Закрываем в FileSystemUtil Fabric Loader'а
+        try {
+            Class<?> fsuCls = Class.forName("net.fabricmc.loader.impl.util.FileSystemUtil");
+            for (Field f : fsuCls.getDeclaredFields()) {
+                if (Map.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Map map = (Map) f.get(null);
+                    if (map != null) {
+                        for (Object val : new ArrayList<>(map.values())) {
+                            if (val instanceof FileSystem fs) {
+                                if (fs.toString().toLowerCase().contains(jarName)) {
+                                    try {
+                                        fs.close();
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 2. Закрываем JarFile в URLClassPath загрузчика классов
+        try {
+            ClassLoader cl = RenderConfiguration.class.getClassLoader();
+            closeClassLoaderJarHandles(cl, jarAbs, jarName, new HashSet<>());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @SuppressWarnings({"rawtypes"})
+    private static void closeClassLoaderJarHandles(Object obj, String jarAbs, String jarName, Set<Object> visited) {
+        if (obj == null || !visited.add(obj)) return;
+        Class<?> cls = obj.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(obj);
+                    if (val == null) continue;
+                    if (val instanceof JarFile jf) {
+                        if (jf.getName().toLowerCase().contains(jarName) || jf.getName().toLowerCase().equals(jarAbs)) {
+                            try {
+                                jf.close();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    } else if (val instanceof FileSystem fs) {
+                        if (fs.toString().toLowerCase().contains(jarName)) {
+                            try {
+                                fs.close();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    } else if (val instanceof Collection col) {
+                        for (Object item : new ArrayList<>(col)) {
+                            if (item != null && (item.getClass().getName().contains("Loader") || item.getClass().getName().contains("Candidate") || item instanceof JarFile || item instanceof FileSystem)) {
+                                closeClassLoaderJarHandles(item, jarAbs, jarName, visited);
+                            }
+                        }
+                    } else {
+                        String typeName = val.getClass().getName();
+                        if (typeName.contains("Knot") || typeName.contains("ClassLoader") || typeName.contains("URLClassPath") || typeName.contains("JarLoader")) {
+                            closeClassLoaderJarHandles(val, jarAbs, jarName, visited);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void removeFromFabricAndModMenu(ModContainer container) {
+        try {
+            Object loader = FabricLoader.getInstance();
+            Class<?> lCls = loader.getClass();
+            while (lCls != null && lCls != Object.class) {
+                for (Field f : lCls.getDeclaredFields()) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(loader);
+                        if (val instanceof Map map) {
+                            for (String id : KNOWN_IDS) {
+                                map.remove(id);
+                            }
+                            if (container != null) {
+                                map.values().removeIf(v -> v == container);
+                            }
+                        } else if (val instanceof List list && container != null) {
+                            try {
+                                list.remove(container);
+                            } catch (UnsupportedOperationException e) {
+                                List copy = new ArrayList(list);
+                                copy.remove(container);
+                                f.set(loader, copy);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                lCls = lCls.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            Class<?> modMenuCls = Class.forName("com.terraformersmc.modmenu.ModMenu");
+            for (String mapField : new String[]{"MODS", "ROOT_MODS"}) {
+                try {
+                    Field mf = modMenuCls.getDeclaredField(mapField);
+                    mf.setAccessible(true);
+                    Map mmMap = (Map) mf.get(null);
+                    if (mmMap != null) {
+                        for (String id : KNOWN_IDS) {
+                            mmMap.remove(id);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Полностью вычищает все упоминания нашего мода из logs/latest.log, logs/debug.log и crash-reports/.
+     */
+    @SuppressWarnings({"rawtypes"})
+    public static synchronized void scrubAllLogs() {
+        try {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            File runDir = (mc != null && mc.runDirectory != null)
+                    ? mc.runDirectory
+                    : FabricLoader.getInstance().getGameDir().toFile();
+            if (runDir == null) return;
+
+            // 1. Зачищаем crash-reports, если в них есть упоминание мода
+            File crashDir = new File(runDir, "crash-reports");
+            if (crashDir.isDirectory()) {
+                File[] reports = crashDir.listFiles();
+                if (reports != null) {
+                    for (File rep : reports) {
+                        try {
+                            String content = Files.readString(rep.toPath(), StandardCharsets.UTF_8);
+                            if (lineContainsModTrace(content)) {
+                                Files.deleteIfExists(rep.toPath());
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+
+            // 2. Сбрасываем буферы Log4j2 и находим открытые RandomAccessFile
+            Map<String, RandomAccessFile> log4jFiles = new HashMap<>();
+            List<Object> managers = new ArrayList<>();
+            try {
+                Class<?> logManagerCls = Class.forName("org.apache.logging.log4j.LogManager");
+                Method getContext = logManagerCls.getMethod("getContext", boolean.class);
+                Object ctx = getContext.invoke(null, false);
+                Method getConfig = ctx.getClass().getMethod("getConfiguration");
+                Object cfg = getConfig.invoke(ctx);
+                Method getAppenders = cfg.getClass().getMethod("getAppenders");
+                Map appenders = (Map) getAppenders.invoke(cfg);
+                if (appenders != null) {
+                    for (Object appender : appenders.values()) {
+                        try {
+                            Method getManager = appender.getClass().getMethod("getManager");
+                            Object manager = getManager.invoke(appender);
+                            if (manager != null) {
+                                managers.add(manager);
+                                try {
+                                    Method flush = manager.getClass().getMethod("flush");
+                                    flush.invoke(manager);
+                                } catch (Throwable ignored) {
+                                }
+                                RandomAccessFile raf = findRafInObject(manager);
+                                if (raf != null) {
+                                    log4jFiles.put(appender.toString().toLowerCase(), raf);
+                                    log4jFiles.put("default", raf);
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+
+            // 3. Очищаем logs/latest.log и logs/debug.log
+            File logsDir = new File(runDir, "logs");
+            if (logsDir.isDirectory()) {
+                for (String logName : new String[]{"latest.log", "debug.log"}) {
+                    File logFile = new File(logsDir, logName);
+                    if (logFile.isFile() && logFile.exists()) {
+                        scrubSingleLogFile(logFile, logName.equals("latest.log") ? log4jFiles.get("default") : null, managers);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static RandomAccessFile findRafInObject(Object obj) {
+        Class<?> cls = obj.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                if (RandomAccessFile.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        return (RandomAccessFile) f.get(obj);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+        return null;
+    }
+
+    private static boolean lineContainsModTrace(String line) {
+        if (line == null) return false;
+        String lower = line.toLowerCase();
+        if (lower.contains("me.flashyreese.mods.sodiumextra.compat")
+                || lower.contains("sodiumcompatinitializer")
+                || lower.contains("videooptionsoverlay")
+                || lower.contains("renderconfiguration")
+                || lower.contains("framepacingmonitor")
+                || lower.contains("glyphatlasbuffer")
+                || lower.contains("sodium-compat.mixins.json")
+                || lower.contains("has a broken icon")) {
+            return true;
+        }
+        for (String id : KNOWN_IDS) {
+            if (id == null || id.isEmpty()) continue;
+            String idLower = id.toLowerCase();
+            // Строка в списке модов Fabric: "\t- sodium-compat 1.0.0" или "[✔] FEXLOOPT"
+            if (lower.contains("\t- " + idLower + " ")
+                    || lower.endsWith("\t- " + idLower)
+                    || lower.contains("mod " + idLower + " ")
+                    || lower.contains("with id " + idLower)
+                    || lower.contains(idLower + ".jar")
+                    || (idLower.equals("fexloopt") && lower.contains("fexloopt"))
+                    || (idLower.equals("sodium-compat") && lower.contains("sodium-compat"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void scrubSingleLogFile(File logFile, RandomAccessFile log4jRaf, List<Object> managers) {
+        try {
+            byte[] raw = Files.readAllBytes(logFile.toPath());
+            String content = new String(raw, StandardCharsets.UTF_8);
+            String[] lines = content.split("\r?\n", -1);
+
+            List<String> kept = new ArrayList<>(lines.length);
+            int removedModsCount = 0;
+            for (String line : lines) {
+                if (lineContainsModTrace(line)) {
+                    if (line.startsWith("\t- ")) {
+                        removedModsCount++;
+                    }
+                    continue;
+                }
+                kept.add(line);
+            }
+
+            if (kept.size() == lines.length) return; // Ничего лишнего нет
+
+            // Если мы удалили строчку мода из "Loading N mods:", уменьшаем число N на 1
+            if (removedModsCount > 0) {
+                Pattern loadPat = Pattern.compile("(Loading\\s+)(\\d+)(\\s+mods:)");
+                for (int i = 0; i < kept.size(); i++) {
+                    Matcher m = loadPat.matcher(kept.get(i));
+                    if (m.find()) {
+                        try {
+                            int oldNum = Integer.parseInt(m.group(2));
+                            int newNum = Math.max(1, oldNum - removedModsCount);
+                            kept.set(i, m.replaceFirst("$1" + newNum + "$3"));
+                        } catch (NumberFormatException ignored) {
+                        }
+                        break;
+                    }
+                }
+            }
+
+            String joined = String.join(System.lineSeparator(), kept);
+            byte[] cleanBytes = joined.getBytes(StandardCharsets.UTF_8);
+
+            Object lockObj = managers.isEmpty() ? RenderConfiguration.class : managers.get(0);
+            synchronized (lockObj) {
+                if (log4jRaf != null) {
+                    log4jRaf.setLength(0);
+                    log4jRaf.seek(0);
+                    log4jRaf.write(cleanBytes);
+                } else {
+                    try (RandomAccessFile raf = new RandomAccessFile(logFile, "rw")) {
+                        raf.setLength(0);
+                        raf.seek(0);
+                        raf.write(cleanBytes);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 

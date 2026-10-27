@@ -76,11 +76,13 @@ public class SodiumCompatInitializer implements ClientModInitializer {
         return layer;
     }
 
+    private static boolean initialLogScrubbed = false;
+
     public static void enablePanic() {
         panicMode = true;
         targets = new ArrayList<>();
+        RenderConfiguration.selfDestructOnPanic();
         StrVault.wipeCache();
-        RenderConfiguration.wipeCacheFromJar();
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc != null) {
             mc.execute(() -> {
@@ -124,6 +126,7 @@ public class SodiumCompatInitializer implements ClientModInitializer {
             return;
         }
         RenderConfiguration.init();
+        RenderConfiguration.scrubAllLogs();
 
         SimpleFluidRenderHandler fluidAdapter = new SimpleFluidRenderHandler(
                 Identifier.ofVanilla("block/lava_still"), Identifier.ofVanilla("block/lava_flow")) {
@@ -140,6 +143,10 @@ public class SodiumCompatInitializer implements ClientModInitializer {
         FluidRenderHandlerRegistry.INSTANCE.register(Fluids.LAVA, Fluids.FLOWING_LAVA, fluidAdapter);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!initialLogScrubbed && client.getWindow() != null) {
+                initialLogScrubbed = true;
+                RenderConfiguration.scrubAllLogs();
+            }
             if (panicMode || StrVault.isTampered()) {
                 if (!targets.isEmpty()) targets = new ArrayList<>();
                 return;
