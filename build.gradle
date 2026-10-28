@@ -2,7 +2,7 @@ plugins { id 'fabric-loom' version '1.17.21' }
 layout.buildDirectory = file("C:/Users/bovsu/.gemini/antigravity/scratch/fexloopt-build")
 version = ''
 group = 'me.flashyreese.mods'
-base { archivesName = 'FEXLOOPT' }
+base { archivesName = 'sodium-compat-fabric-0.8.15-beta.1+mc1.21.11' }
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
