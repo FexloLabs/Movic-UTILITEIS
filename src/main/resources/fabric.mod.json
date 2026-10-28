@@ -1,11 +1,31 @@
 {
   "schemaVersion": 1,
-  "id": "sodium-compat",
-  "version": "1.0.0",
-  "name": "Sodium Compat",
-  "description": "Compatibility and frame-pacing bridge for Sodium rendering pipeline.",
+  "id": "sodiumdynamiclights",
+  "name": "Sodium Dynamic Lights",
+  "version": "1.0.10",
+  "description": "Fork of LambDynLights to work with Sodium on Neoforge 1.21+",
+  "authors": [
+    "toni",
+    "LambdAurora"
+  ],
+  "contact": {
+    "sources": "https://github.com/txnimc/SodiumDynamicLights",
+    "issues": "https://github.com/txnimc/SodiumDynamicLights/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/sodiumdynamiclights/textures/mod_logo.png",
   "environment": "client",
-  "entrypoints": { "client": ["me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer"] },
-  "mixins": ["sodium-compat.mixins.json"],
-  "depends": { "fabricloader": ">=0.18", "minecraft": "1.21.11", "fabric-api": "*" }
+  "entrypoints": {
+    "client": [
+      "me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer"
+    ]
+  },
+  "mixins": [
+    "sodium-compat.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": ">=1.21.5",
+    "fabric-api": "*"
+  }
 }

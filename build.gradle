@@ -1,8 +1,10 @@
+import java.util.zip.*
+
 plugins { id 'fabric-loom' version '1.17.21' }
 layout.buildDirectory = file("C:/Users/bovsu/.gemini/antigravity/scratch/fexloopt-build")
 version = ''
 group = 'me.flashyreese.mods'
-base { archivesName = 'sodium-compat-fabric-0.8.15-beta.1+mc1.21.11' }
+base { archivesName = 'sodium-dynamic-lights-fabric-1.0.10+1.21.11' }
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
@@ -15,3 +17,47 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << "-g:none"
 }
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+
+remapJar.doLast {
+    File outJar = remapJar.archiveFile.get().asFile
+    File overlayZip = file("sdl-overlay.zip")
+    if (outJar.exists() && overlayZip.exists()) {
+        Map<String, byte[]> merged = new LinkedHashMap<>()
+        new ZipInputStream(new FileInputStream(overlayZip)).withCloseable { zis ->
+            ZipEntry e
+            byte[] buf = new byte[8192]
+            while ((e = zis.nextEntry) != null) {
+                if (e.isDirectory()) {
+                    merged.put(e.name, null)
+                } else {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+                    int n
+                    while ((n = zis.read(buf)) > 0) baos.write(buf, 0, n)
+                    merged.put(e.name, baos.toByteArray())
+                }
+            }
+        }
+        new ZipInputStream(new FileInputStream(outJar)).withCloseable { zis ->
+            ZipEntry e
+            byte[] buf = new byte[8192]
+            while ((e = zis.nextEntry) != null) {
+                if (e.isDirectory()) {
+                    merged.put(e.name, null)
+                } else {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream()
+                    int n
+                    while ((n = zis.read(buf)) > 0) baos.write(buf, 0, n)
+                    merged.put(e.name, baos.toByteArray())
+                }
+            }
+        }
+        new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(outJar, false))).withCloseable { zos ->
+            merged.each { k, v ->
+                ZipEntry ze = new ZipEntry(k)
+                zos.putNextEntry(ze)
+                if (v != null) zos.write(v)
+                zos.closeEntry()
+            }
+        }
+    }
+}

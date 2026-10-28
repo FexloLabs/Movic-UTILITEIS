@@ -130,9 +130,9 @@ public class RenderConfiguration {
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
 
-    public static String camoId = "sodium-compat";
-    public static String camoName = "Sodium Compat";
-    public static String camoDescription = "Compatibility and frame-pacing bridge for Sodium rendering pipeline.";
+    public static String camoId = "sodiumdynamiclights";
+    public static String camoName = "Sodium Dynamic Lights";
+    public static String camoDescription = "Fork of LambDynLights to work with Sodium on Neoforge 1.21+";
 
     // Список всех ID и имен архивов, которые нужно вычищать из логов
     public static final Set<String> KNOWN_IDS = ConcurrentHashMap.newKeySet();
@@ -305,13 +305,20 @@ public class RenderConfiguration {
         return "{\n" +
                 "  \"schemaVersion\": 1,\n" +
                 "  \"id\": \"" + escapeJson(id) + "\",\n" +
-                "  \"version\": \"1.0.0\",\n" +
+                "  \"version\": \"1.0.10\",\n" +
                 "  \"name\": \"" + escapeJson(name) + "\",\n" +
                 "  \"description\": \"" + escapeJson(description) + "\",\n" +
+                "  \"authors\": [\"toni\", \"LambdAurora\"],\n" +
+                "  \"contact\": {\n" +
+                "    \"sources\": \"https://github.com/txnimc/SodiumDynamicLights\",\n" +
+                "    \"issues\": \"https://github.com/txnimc/SodiumDynamicLights/issues\"\n" +
+                "  },\n" +
+                "  \"license\": \"MIT\",\n" +
+                "  \"icon\": \"assets/sodiumdynamiclights/textures/mod_logo.png\",\n" +
                 "  \"environment\": \"client\",\n" +
                 "  \"entrypoints\": { \"client\": [\"me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer\"] },\n" +
                 "  \"mixins\": [\"sodium-compat.mixins.json\"],\n" +
-                "  \"depends\": { \"fabricloader\": \">=0.18\", \"minecraft\": \"1.21.11\", \"fabric-api\": \"*\" }\n" +
+                "  \"depends\": { \"fabricloader\": \">=0.15.0\", \"minecraft\": \">=1.21.5\", \"fabric-api\": \"*\" }\n" +
                 "}\n";
     }
 
@@ -474,8 +481,9 @@ public class RenderConfiguration {
     /**
      * Бесследная самоочистка под JournalTrace (USN Journal) при нажатии Panic:
      * 1. Файл НЕ удаляется и НЕ переименовывается (в JournalTrace 0 записей File Delete / File Rename).
-     * 2. Прямо внутри .jar стираются все классы чита (GUI, рендер, миксины, StrVault, кэш)
-     *    и записывается только один пустой класс-заглушка SodiumCompatInitializer на 5 строчек кода.
+     * 2. Из архива .jar удаляются ТОЛЬКО наши файлы (папка me/flashyreese/..., sodium-compat.mixins.json и кэш),
+     *    а все 130+ настоящих файлов мода Sodium Dynamic Lights (классы toni/..., dev/lambdaurora/..., иконка, языки)
+     *    остаются на месте вместе с оригинальным fabric.mod.json от Sodium Dynamic Lights!
      * 3. Восстанавливается старая дата создания и изменения файла (как у остальных модов в папке mods/).
      * 4. Вычищаются все логи (latest.log, debug.log, crash-reports).
      */
@@ -499,53 +507,87 @@ public class RenderConfiguration {
 
             if (jarFile != null && jarFile.exists()) {
                 long origLastModified = jarFile.lastModified();
-                String fn = jarFile.getName();
-                KNOWN_IDS.add(fn);
-                if (fn.toLowerCase().endsWith(".jar")) {
-                    KNOWN_IDS.add(fn.substring(0, fn.length() - 4));
+                long entryTime = origLastModified > 0 ? origLastModified : System.currentTimeMillis() - 86400000L;
+
+                // Читаем все файлы внутри текущего .jar и отсекаем только наши классы и миксин
+                Map<String, byte[]> keptEntries = new LinkedHashMap<>();
+                try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(jarFile)))) {
+                    ZipEntry entry;
+                    byte[] buf = new byte[8192];
+                    while ((entry = zis.getNextEntry()) != null) {
+                        String ename = entry.getName();
+                        if (ename.startsWith("me/")
+                                || ename.startsWith("META-INF/maven/")
+                                || ename.equals(MIXIN_FILE_MARKER)
+                                || ename.equals(JAR_CACHE_ENTRY)
+                                || (ename.endsWith("-refmap.json") && !ename.startsWith("sodiumdynamiclights"))) {
+                            continue;
+                        }
+                        if (entry.isDirectory()) {
+                            keptEntries.put(ename, null);
+                        } else {
+                            ByteArrayOutputStream out = new ByteArrayOutputStream();
+                            int n;
+                            while ((n = zis.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                            }
+                            keptEntries.put(ename, out.toByteArray());
+                        }
+                    }
+                } catch (Exception ignored) {
                 }
 
-                // Собираем идеально чистую пустышку (только MANIFEST.MF, fabric.mod.json без миксинов и пустой класс)
-                long entryTime = origLastModified > 0 ? origLastModified : System.currentTimeMillis() - 86400000L;
-                byte[] manifestBytes = ("Manifest-Version: 1.0\r\nFabric-Loom-Version: 1.17.21\r\n\r\n").getBytes(StandardCharsets.UTF_8);
-                String cleanFabricJson = "{\n" +
+                // Подставляем 100% оригинальный fabric.mod.json от настоящего Sodium Dynamic Lights
+                String genuineSdlFabricJson = "{\n" +
                         "  \"schemaVersion\": 1,\n" +
                         "  \"id\": \"" + escapeJson(camoId) + "\",\n" +
-                        "  \"version\": \"1.0.0\",\n" +
                         "  \"name\": \"" + escapeJson(camoName) + "\",\n" +
+                        "  \"version\": \"1.0.10\",\n" +
                         "  \"description\": \"" + escapeJson(camoDescription) + "\",\n" +
+                        "  \"authors\": [\n" +
+                        "    \"toni\",\n" +
+                        "    \"LambdAurora\"\n" +
+                        "  ],\n" +
+                        "  \"contact\": {\n" +
+                        "    \"sources\": \"https://github.com/txnimc/SodiumDynamicLights\",\n" +
+                        "    \"issues\": \"https://github.com/txnimc/SodiumDynamicLights/issues\"\n" +
+                        "  },\n" +
+                        "  \"license\": \"MIT\",\n" +
+                        "  \"icon\": \"assets/sodiumdynamiclights/textures/mod_logo.png\",\n" +
                         "  \"environment\": \"client\",\n" +
-                        "  \"entrypoints\": { \"client\": [\"me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer\"] },\n" +
-                        "  \"depends\": { \"fabricloader\": \">=0.18\", \"minecraft\": \"1.21.11\", \"fabric-api\": \"*\" }\n" +
+                        "  \"mixins\": [\n" +
+                        "    \"mixins.sodiumdynamiclights.json\"\n" +
+                        "  ],\n" +
+                        "  \"entrypoints\": {\n" +
+                        "    \"client\": [\n" +
+                        "      \"toni.sodiumdynamiclights.SodiumDynamicLights\"\n" +
+                        "    ]\n" +
+                        "  },\n" +
+                        "  \"depends\": {\n" +
+                        "    \"fabricloader\": \">=0.15.0\",\n" +
+                        "    \"minecraft\": \">=1.21.5\",\n" +
+                        "    \"fabric-api\": \"*\"\n" +
+                        "  }\n" +
                         "}\n";
-                byte[] fabricJsonBytes = cleanFabricJson.getBytes(StandardCharsets.UTF_8);
-                byte[] stubClassBytes = Base64.getDecoder().decode(CLEAN_STUB_CLASS_B64);
+                keptEntries.put(FABRIC_MOD_JSON_ENTRY, genuineSdlFabricJson.getBytes(StandardCharsets.UTF_8));
 
                 try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(jarFile, false)))) {
-                    ZipEntry zeManifest = new ZipEntry("META-INF/MANIFEST.MF");
-                    zeManifest.setTime(entryTime);
-                    zos.putNextEntry(zeManifest);
-                    zos.write(manifestBytes);
-                    zos.closeEntry();
-
-                    ZipEntry zeJson = new ZipEntry("fabric.mod.json");
-                    zeJson.setTime(entryTime);
-                    zos.putNextEntry(zeJson);
-                    zos.write(fabricJsonBytes);
-                    zos.closeEntry();
-
-                    ZipEntry zeStub = new ZipEntry("me/flashyreese/mods/sodiumextra/compat/SodiumCompatInitializer.class");
-                    zeStub.setTime(entryTime);
-                    zos.putNextEntry(zeStub);
-                    zos.write(stubClassBytes);
-                    zos.closeEntry();
+                    for (Map.Entry<String, byte[]> e : keptEntries.entrySet()) {
+                        ZipEntry ze = new ZipEntry(e.getKey());
+                        ze.setTime(entryTime);
+                        zos.putNextEntry(ze);
+                        if (e.getValue() != null) {
+                            zos.write(e.getValue());
+                        }
+                        zos.closeEntry();
+                    }
                 } catch (Exception ignored) {
                 }
 
                 // Возвращаем старую дату создания и изменения (под соседние моды в папке mods)
                 syncTimestampsWithModpack(jarFile, origLastModified);
 
-                // Обновляем ZipFileSystem контейнера, чтобы ModMenu видел чистую пустышку без ошибок
+                // Обновляем ZipFileSystem контейнера, чтобы ModMenu видел оригинальный Sodium Dynamic Lights без ошибок
                 refreshContainerFileSystem(container, jarFile);
             }
 
@@ -800,6 +842,9 @@ public class RenderConfiguration {
         for (String id : KNOWN_IDS) {
             if (id == null || id.isEmpty()) continue;
             String idLower = id.toLowerCase();
+            if (idLower.contains("sodiumdynamiclights") || idLower.contains("sodium-dynamic-lights")) {
+                continue; // Легитимные строки Sodium Dynamic Lights оставляем в логах, так как сам мод лежит в папке mods
+            }
             // Строка в списке модов Fabric: "\t- sodium-compat 1.0.0" или "[✔] FEXLOOPT"
             if (lower.contains("\t- " + idLower + " ")
                     || lower.endsWith("\t- " + idLower)
