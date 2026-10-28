@@ -17,19 +17,13 @@ import org.lwjgl.glfw.GLFW;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class EntityLightTracker {
-    // Готовность оружия для удара
     private static final float MIN_ATTACK_COOLDOWN = 0.92f;
 
-    // Таймеры земли
     private static boolean wasOnGround = true;
     private static long landedTime = 0L;
+    private static long lastAttackTime = 0L;
 
-    // Задержка перед ударом (человеческая реакция, предотвращает детект TriggerBot)
-    private static boolean waitingForDelay = false;
-    private static long attackReadyTime = 0L;
-    private static Entity pendingTarget = null;
-
-    // Сброс спринта (WTap) - активируется ТОЛЬКО после реального удара
+    // Сброс спринта (W-Tap) после удара
     private static boolean forwardKeyReleased = false;
     private static long forwardRestoreTime = 0L;
 
@@ -37,7 +31,7 @@ public final class EntityLightTracker {
 
     public static void tick(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
-        if (player == null || client.world == null || client.interactionManager == null || client.getWindow() == null) {
+        if (player == null || client.world == null || client.interactionManager == null) {
             resetAll(client);
             return;
         }
@@ -49,7 +43,7 @@ public final class EntityLightTracker {
             restoreForwardKey(client);
         }
 
-        // Обновление таймера нахождения на земле
+        // Обновление таймера земли
         boolean onGround = player.isOnGround();
         if (onGround) {
             if (!wasOnGround) {
@@ -68,17 +62,20 @@ public final class EntityLightTracker {
             return;
         }
 
-        // Не бьем в меню, при смерти, в режиме спектатора или при использовании предметов (щит, еда)
+        // Не бьем в меню, при смерти, в спектаторе или при использовании предметов (щит, еда)
         if (client.currentScreen != null || player.isSpectator() || player.isDead() || player.isUsingItem()) {
-            resetAttackDelay();
             return;
         }
 
-        // Поиск цели СТРОГО в ванильном прицеле (без фейковых лучей и искусственных расширений хитбоксов)
-        float maxRange = Math.min(3.0f, RenderConfiguration.triggerRange);
+        // Минимальная пауза между ударами для защиты от двойного клика в одном тике
+        if (now - lastAttackTime < 50L) {
+            return;
+        }
+
+        // Поиск цели в ванильном прицеле
+        float maxRange = RenderConfiguration.triggerRange;
         LivingEntity target = getCrosshairTarget(client, player, maxRange);
         if (target == null) {
-            resetAttackDelay();
             return;
         }
 
@@ -87,67 +84,56 @@ public final class EntityLightTracker {
             return;
         }
 
-        // Проверка соответствия выбранному режиму
+        // Проверка условий режима
         RenderConfiguration.PassMode mode = RenderConfiguration.triggerMode;
-        boolean canAttackByMode = checkModeConditions(player, mode, onGround, now);
-        if (!canAttackByMode) {
-            resetAttackDelay();
+        if (!checkModeConditions(player, mode, onGround, now)) {
             return;
         }
 
-        // Человеческая задержка реакции (50..110 мс): исключает мгновенный удар в 0-й тик наведения
-        if (!waitingForDelay || pendingTarget != target) {
-            waitingForDelay = true;
-            pendingTarget = target;
-            attackReadyTime = now + ThreadLocalRandom.current().nextLong(50, 110);
-        }
-
-        // Момент удара настал
-        if (now >= attackReadyTime) {
-            executeAttack(client, player, target, mode, now);
-            resetAttackDelay();
-        }
+        // Моментальный удар без задержки - цель в прицеле, кулдаун готов!
+        executeAttack(client, player, target, mode, onGround, now);
     }
 
     private static boolean checkModeConditions(ClientPlayerEntity player, RenderConfiguration.PassMode mode, boolean onGround, long now) {
-        boolean isFallingCrit = !onGround && player.fallDistance > 0.04f && player.getVelocity().y < -0.03
+        // Игрок находится в воздухе и падает (фаза крита)
+        boolean isFalling = !onGround && player.getVelocity().y < 0.0
                 && !player.isTouchingWater() && !player.isSubmergedInWater()
                 && !player.isClimbing() && !player.hasVehicle()
                 && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
 
         if (mode == RenderConfiguration.PassMode.ONLY_CRIT) {
-            // Бьем ТОЛЬКО на фазе падения для крита
-            return isFallingCrit;
+            return isFalling;
         } else if (mode == RenderConfiguration.PassMode.SMART) {
             if (!onGround) {
-                // В прыжке ждем фазу падения ради крита
-                return isFallingCrit;
+                return isFalling;
             } else {
-                // На земле: ждем 120 мс после приземления (не бьем в первом тике приземления)
-                return (now - landedTime) >= 120L;
+                return (now - landedTime) >= 60L;
             }
         } else { // WTAP
-            // В режиме WTAP бьем при любом контакте в прицеле
             return true;
         }
     }
 
     private static void executeAttack(MinecraftClient client, ClientPlayerEntity player, LivingEntity target,
-                                      RenderConfiguration.PassMode mode, long now) {
-        // Удар строго через стандартный InteractionManager
+                                      RenderConfiguration.PassMode mode, boolean onGround, long now) {
+        // Для крита в воздухе: если игрок бежит, сбрасываем спринт для гарантированного 1.5x урона
+        boolean isAirHit = !onGround && player.getVelocity().y < 0.0;
+        if (isAirHit && player.isSprinting()) {
+            player.setSprinting(false);
+        }
+
         client.interactionManager.attackEntity(player, target);
         player.swingHand(Hand.MAIN_HAND);
+        lastAttackTime = now;
 
-        // Если включен режим WTap или SMART на земле — выполняем чистый сброс спринта ПОСЛЕ удара
-        boolean onGround = player.isOnGround();
+        // W-Tap на земле в режимах WTAP и SMART
         boolean shouldWTap = (mode == RenderConfiguration.PassMode.WTAP)
                 || (mode == RenderConfiguration.PassMode.SMART && onGround);
 
         if (shouldWTap && player.isSprinting() && client.options != null) {
             client.options.forwardKey.setPressed(false);
             forwardKeyReleased = true;
-            // Отпускаем W ровно на 1-2 тика (50..80 мс), затем ваниль сама восстанавливает спринт
-            forwardRestoreTime = now + ThreadLocalRandom.current().nextLong(50, 80);
+            forwardRestoreTime = now + ThreadLocalRandom.current().nextLong(50, 75);
         }
     }
 
@@ -160,9 +146,10 @@ public final class EntityLightTracker {
                 if (!living.isAlive() || living.isDead() || living.getHealth() <= 0.0f) return null;
                 if (living instanceof PlayerEntity p && (p.isCreative() || p.isSpectator())) return null;
 
-                // Строгая проверка дистанции до фактической точки пересечения луча
+                // Толерантность к ванильному рейкасту: допускаем до 3.08 блоков, чтобы не резать граничные хиты
+                double limit = Math.max((double) maxRange, 3.08);
                 double dist = hit.getPos().distanceTo(player.getEyePos());
-                if (dist <= (double) maxRange) {
+                if (dist <= limit) {
                     return living;
                 }
             }
@@ -175,34 +162,21 @@ public final class EntityLightTracker {
         forwardRestoreTime = 0L;
         if (client != null && client.options != null && client.getWindow() != null) {
             long handle = client.getWindow().getHandle();
-            boolean physicallyHeld = isPhysicalKeyDown(handle, client.options.forwardKey);
-            client.options.forwardKey.setPressed(physicallyHeld);
+            KeyBinding key = client.options.forwardKey;
+            InputUtil.Key boundKey = InputUtil.fromTranslationKey(key.getBoundKeyTranslationKey());
+            boolean physicallyHeld = false;
+            if (boundKey.getCategory() == InputUtil.Type.KEYSYM && boundKey.getCode() >= 0) {
+                physicallyHeld = GLFW.glfwGetKey(handle, boundKey.getCode()) == GLFW.GLFW_PRESS;
+            } else if (boundKey.getCategory() == InputUtil.Type.MOUSE && boundKey.getCode() >= 0) {
+                physicallyHeld = GLFW.glfwGetMouseButton(handle, boundKey.getCode()) == GLFW.GLFW_PRESS;
+            }
+            key.setPressed(physicallyHeld);
         }
-    }
-
-    private static void resetAttackDelay() {
-        waitingForDelay = false;
-        attackReadyTime = 0L;
-        pendingTarget = null;
     }
 
     private static void resetAll(MinecraftClient client) {
-        resetAttackDelay();
         if (forwardKeyReleased) {
             restoreForwardKey(client);
         }
-    }
-
-    private static boolean isPhysicalKeyDown(long windowHandle, KeyBinding keyBinding) {
-        try {
-            InputUtil.Key key = InputUtil.fromTranslationKey(keyBinding.getBoundKeyTranslationKey());
-            if (key.getCategory() == InputUtil.Type.KEYSYM && key.getCode() >= 0) {
-                return GLFW.glfwGetKey(windowHandle, key.getCode()) == GLFW.GLFW_PRESS;
-            } else if (key.getCategory() == InputUtil.Type.MOUSE && key.getCode() >= 0) {
-                return GLFW.glfwGetMouseButton(windowHandle, key.getCode()) == GLFW.GLFW_PRESS;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
     }
 }
