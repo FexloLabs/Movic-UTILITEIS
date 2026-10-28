@@ -66,8 +66,8 @@ public final class StrVault {
 
     // === Зашифрованные строки (комментарии вырезаются компилятором и НЕ попадают в .jar) ===
 
-    // "MOVICS UTILITEIS" (Заголовок клик-гуи слева сверху)
-    private static final int[] _TITLE = {10343,51606,60314,36282,44965,16838,25528,1498,10214,55784,64280,40210,48922,20792,29481,5444};
+    // "MOVIC" (Заголовок)
+    private static final int[] _TITLE = {10343,51606,60314,36282,44965};
     public static String TITLE() { return d(_TITLE, 101); }
 
     // "Misc" (Вкладка Misc)

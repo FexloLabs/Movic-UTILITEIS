@@ -195,17 +195,6 @@ public class VideoOptionsOverlay extends Screen {
         int rightColX = SIDEBAR_W + CENTER_W;
         g.draw(new Line2D.Float(rightColX, 0, rightColX, PANEL_H));
 
-        // --- ЗАГОЛОВОК СЛЕВА СВЕРХУ ---
-        GlyphAtlasBuffer.drawSpacedText(
-                g,
-                StrVault.TITLE(),
-                16f,
-                26f,
-                1.1f,
-                GlyphAtlasBuffer.FONT_TITLE,
-                new Color(185, 192, 210, 215)
-        );
-
         // --- ПЛАВНЫЙ ИНДИКАТОР ВЫБРАННОГО РАЗДЕЛА (СЕРЕБРИСТО-СЕРЫЙ АКЦЕНТ) ---
         if (searchText.isEmpty()) {
             // Мягкая серебряная подложка активной вкладки
