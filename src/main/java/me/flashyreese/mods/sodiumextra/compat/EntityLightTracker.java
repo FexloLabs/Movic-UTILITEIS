@@ -65,7 +65,7 @@ public final class EntityLightTracker {
         }
 
         float cooldown = player.getAttackCooldownProgress(0.5f);
-        RenderConfiguration.TriggerMode mode = RenderConfiguration.triggerMode;
+        RenderConfiguration.PassMode mode = RenderConfiguration.triggerMode;
 
         boolean fallingWindow = !onGround && player.fallDistance > 0.02f && player.getVelocity().y < -0.02
                 && !player.isTouchingWater() && !player.isSubmergedInWater()
@@ -90,7 +90,7 @@ public final class EntityLightTracker {
 
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
-        if (mode == RenderConfiguration.TriggerMode.ONLY_CRIT) {
+        if (mode == RenderConfiguration.PassMode.ONLY_CRIT) {
             if (!canCritNow) {
                 return;
             }
@@ -98,7 +98,7 @@ public final class EntityLightTracker {
                 dropSprintCleanly(client, player, now, 55, 95);
             }
             executeAttack(client, player, target, now, rng.nextLong(12, 32), rng);
-        } else if (mode == RenderConfiguration.TriggerMode.SMART) {
+        } else if (mode == RenderConfiguration.PassMode.SMART) {
             if (!onGround) {
                 if (!canCritNow) {
                     return;
@@ -113,7 +113,7 @@ public final class EntityLightTracker {
                     dropSprintCleanly(client, player, now, 55, 95);
                 }
             }
-        } else if (mode == RenderConfiguration.TriggerMode.WTAP) {
+        } else if (mode == RenderConfiguration.PassMode.WTAP) {
             if (!onGround) {
                 if (player.getVelocity().y > -0.02 && !canCritNow) {
                     return;

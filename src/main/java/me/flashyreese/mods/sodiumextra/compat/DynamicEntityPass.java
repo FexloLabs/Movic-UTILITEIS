@@ -43,11 +43,11 @@ public final class DynamicEntityPass {
         float modeBtnY = y + 6f;
         float modeBtnH = 22f;
         float gap = 4f;
-        RenderConfiguration.TriggerMode[] modes = RenderConfiguration.TriggerMode.values();
+        RenderConfiguration.PassMode[] modes = RenderConfiguration.PassMode.values();
         float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
 
         for (int i = 0; i < modes.length; i++) {
-            RenderConfiguration.TriggerMode tm = modes[i];
+            RenderConfiguration.PassMode tm = modes[i];
             float bx = rx + i * (modeBtnW + gap);
             boolean active = (RenderConfiguration.triggerMode == tm);
             boolean hov = !popupOpen && mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH;
@@ -105,7 +105,7 @@ public final class DynamicEntityPass {
         float modeBtnY = y + 6f;
         float modeBtnH = 22f;
         float gap = 4f;
-        RenderConfiguration.TriggerMode[] modes = RenderConfiguration.TriggerMode.values();
+        RenderConfiguration.PassMode[] modes = RenderConfiguration.PassMode.values();
         float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
         for (int i = 0; i < modes.length; i++) {
             float bx = rx + i * (modeBtnW + gap);

@@ -51,7 +51,7 @@ public class RenderConfiguration {
         }
     }
 
-    public enum TriggerMode {
+    public enum PassMode {
         SMART,
         WTAP,
         ONLY_CRIT;
@@ -146,7 +146,7 @@ public class RenderConfiguration {
     public static Entry TRIGGER;
 
     public static volatile int scanRange = 75;
-    public static volatile TriggerMode triggerMode = TriggerMode.SMART;
+    public static volatile PassMode triggerMode = PassMode.SMART;
     public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
@@ -269,11 +269,11 @@ public class RenderConfiguration {
     static synchronized void applyConfigProperties(Properties props, boolean applyCamoFields) {
         try {
             scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
-            String tmStr = props.getProperty("tm", TriggerMode.SMART.name());
+            String tmStr = props.getProperty("tm", PassMode.SMART.name());
             try {
-                triggerMode = TriggerMode.valueOf(tmStr);
+                triggerMode = PassMode.valueOf(tmStr);
             } catch (IllegalArgumentException ignored) {
-                triggerMode = TriggerMode.SMART;
+                triggerMode = PassMode.SMART;
             }
             try {
                 float trVal = Float.parseFloat(props.getProperty("tr", "3.0"));
