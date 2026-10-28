@@ -1,6 +1,5 @@
 package me.flashyreese.mods.sodiumextra.compat;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -39,19 +38,6 @@ public class VideoOptionsOverlay extends Screen {
     private boolean searchFocused = false;
     private String searchText = "";
 
-    private boolean draggingRadiusSlider = false;
-    private float animatedRadiusPct = -1f;
-    private boolean draggingTriggerDistSlider = false;
-    private float animatedTriggerDistPct = -1f;
-
-    private int focusedCamoField = -1;
-    private String camoDescInput = "";
-    private String camoIdInput = "";
-    private String camoNameInput = "";
-    private String camoStatusText = "";
-    private boolean camoStatusError = false;
-    private long camoStatusTimestamp = 0L;
-
     private float openAnim = 0f;
     private boolean closing = false;
     private long lastFrameNano = System.nanoTime();
@@ -75,9 +61,7 @@ public class VideoOptionsOverlay extends Screen {
         if (selectedModule == null) {
             selectedModule = RenderConfiguration.TRIGGER;
         }
-        camoDescInput = RenderConfiguration.camoDescription != null ? RenderConfiguration.camoDescription : "";
-        camoIdInput = RenderConfiguration.camoId != null ? RenderConfiguration.camoId : "";
-        camoNameInput = RenderConfiguration.camoName != null ? RenderConfiguration.camoName : "";
+        CamouflageSection.onOpen();
         lastFrameNano = System.nanoTime();
     }
 
@@ -156,21 +140,8 @@ public class VideoOptionsOverlay extends Screen {
             m.hoverAnim = GlyphAtlasBuffer.approach(m.hoverAnim, hovered ? 1f : 0f, dt * 15f);
         }
 
-        float targetPct = (RenderConfiguration.scanRange - 16f) / (150f - 16f);
-        targetPct = Math.max(0f, Math.min(1f, targetPct));
-        if (animatedRadiusPct < 0f) {
-            animatedRadiusPct = targetPct;
-        } else {
-            animatedRadiusPct = GlyphAtlasBuffer.approach(animatedRadiusPct, targetPct, dt * 18f);
-        }
-
-        float targetTrigPct = (RenderConfiguration.triggerRange - 2.5f) / (3.5f - 2.5f);
-        targetTrigPct = Math.max(0f, Math.min(1f, targetTrigPct));
-        if (animatedTriggerDistPct < 0f) {
-            animatedTriggerDistPct = targetTrigPct;
-        } else {
-            animatedTriggerDistPct = GlyphAtlasBuffer.approach(animatedTriggerDistPct, targetTrigPct, dt * 18f);
-        }
+        MiscSection.updateAnimations(dt);
+        CombatSection.updateAnimations(dt);
 
         if (bindPopupModule != null) {
             lastPopupModule = bindPopupModule;
@@ -301,8 +272,8 @@ public class VideoOptionsOverlay extends Screen {
         }
 
         if (selectedCategory == RenderConfiguration.Category.CAMOUFLAGE && searchText.isEmpty()) {
-            drawCamouflageCenter(g, mx, my, rightColX);
-            drawCamouflageRight(g, rightColX);
+            CamouflageSection.drawCenter(g, mx, my, SIDEBAR_W, CENTER_W);
+            CamouflageSection.drawRight(g, rightColX, RIGHT_W, PANEL_W, PANEL_H);
         } else {
             List<RenderConfiguration.Entry> modules = RenderConfiguration.getEntriesByCategory(selectedCategory, searchText);
             String totalStr = String.valueOf(modules.size());
@@ -472,214 +443,6 @@ public class VideoOptionsOverlay extends Screen {
         g.draw(new RoundRectangle2D.Float(0.75f, 0.75f, PANEL_W - 1.5f, PANEL_H - 1.5f, CORNER_RADIUS, CORNER_RADIUS));
     }
 
-    private void drawCamouflageCenter(Graphics2D g, int mx, int my, int rightColX) {
-        g.setFont(GlyphAtlasBuffer.FONT_SMALL);
-        g.setColor(new Color(140, 148, 168));
-        String totalStr = "5";
-        int tw = g.getFontMetrics().stringWidth(totalStr);
-        g.drawString(totalStr, SIDEBAR_W + CENTER_W - 22f - tw, 27.5f);
-
-        String[] labels = new String[]{"Description", "ID", "Name"};
-        String[] values = new String[]{camoDescInput, camoIdInput, camoNameInput};
-
-        float startX = SIDEBAR_W + 12f;
-        float contentW = CENTER_W - 28f;
-        float startY = 46f;
-        float blockH = 49f;
-
-        for (int i = 0; i < 3; i++) {
-            float ry = startY + i * blockH;
-
-            g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-            g.setColor(new Color(225, 232, 248));
-            g.drawString(labels[i], startX + 2f, ry + 12f);
-
-            float boxY = ry + 17f;
-            float saveBtnW = 54f;
-            float boxW = contentW - saveBtnW - 6f;
-            float boxH = 25f;
-            boolean focused = (focusedCamoField == i);
-            boolean hoverBox = mx >= startX && mx <= startX + boxW && my >= boxY && my <= boxY + boxH;
-
-            g.setColor(focused ? new Color(20, 23, 30) : new Color(26, 30, 39));
-            g.fill(new RoundRectangle2D.Float(startX, boxY, boxW, boxH, 7f, 7f));
-
-            g.setColor(focused ? new Color(122, 142, 255, 220) : (hoverBox ? new Color(95, 106, 134, 180) : new Color(65, 72, 90, 140)));
-            g.setStroke(new BasicStroke(focused ? 1.3f : 1.0f));
-            g.draw(new RoundRectangle2D.Float(startX, boxY, boxW, boxH, 7f, 7f));
-
-            Shape prevClip = g.getClip();
-            g.clipRect((int) (startX + 6), (int) boxY, (int) (boxW - 12), (int) boxH);
-            g.setFont(GlyphAtlasBuffer.FONT_SEARCH);
-            String val = values[i];
-            if (val.isEmpty() && !focused) {
-                g.setColor(new Color(120, 130, 152));
-                g.drawString(StrVault.WRITE_TEXT(), startX + 8f, boxY + 17f);
-            } else {
-                g.setColor(new Color(240, 244, 255));
-                String cursor = (focused && (System.currentTimeMillis() / 500) % 2 == 0) ? "|" : "";
-                String display = val + cursor;
-                int dWidth = g.getFontMetrics().stringWidth(display);
-                float textX = startX + 8f;
-                if (dWidth > boxW - 16f) {
-                    textX = startX + boxW - 8f - dWidth;
-                }
-                g.drawString(display, textX, boxY + 17f);
-            }
-            g.setClip(prevClip);
-
-            float btnX = startX + boxW + 6f;
-            boolean hoverSave = mx >= btnX && mx <= btnX + saveBtnW && my >= boxY && my <= boxY + boxH;
-            g.setColor(hoverSave ? new Color(135, 154, 255) : new Color(112, 132, 245));
-            g.fill(new RoundRectangle2D.Float(btnX, boxY, saveBtnW, boxH, 7f, 7f));
-
-            g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-            g.setColor(Color.WHITE);
-            String saveStr = StrVault.SAVE_BTN();
-            int sw = g.getFontMetrics().stringWidth(saveStr);
-            g.drawString(saveStr, btnX + (saveBtnW - sw) / 2f, boxY + 17f);
-        }
-
-        // Row 4: Config Manager (Save Config... | Load Config...)
-        float cfgY = startY + 3 * blockH + 4f;
-        g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-        g.setColor(new Color(225, 232, 248));
-        g.drawString(StrVault.CFG_TITLE(), startX + 2f, cfgY + 12f);
-
-        float cfgBtnY = cfgY + 18f;
-        float cfgBtnH = 26f;
-        float cfgBtnW = (contentW - 8f) / 2f;
-
-        boolean hoverSaveCfg = mx >= startX && mx <= startX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH;
-        g.setColor(hoverSaveCfg ? new Color(135, 154, 255) : new Color(112, 132, 245));
-        g.fill(new RoundRectangle2D.Float(startX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
-        g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-        g.setColor(Color.WHITE);
-        String saveCfgStr = StrVault.SAVE_CFG_BTN();
-        int scw = g.getFontMetrics().stringWidth(saveCfgStr);
-        g.drawString(saveCfgStr, startX + (cfgBtnW - scw) / 2f, cfgBtnY + 17f);
-
-        float loadBtnX = startX + cfgBtnW + 8f;
-        boolean hoverLoadCfg = mx >= loadBtnX && mx <= loadBtnX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH;
-        g.setColor(hoverLoadCfg ? new Color(58, 66, 86) : new Color(36, 41, 54));
-        g.fill(new RoundRectangle2D.Float(loadBtnX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
-        g.setColor(new Color(112, 132, 245, 160));
-        g.setStroke(new BasicStroke(1.0f));
-        g.draw(new RoundRectangle2D.Float(loadBtnX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
-        g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-        g.setColor(new Color(225, 232, 248));
-        String loadCfgStr = StrVault.LOAD_CFG_BTN();
-        int lcw = g.getFontMetrics().stringWidth(loadCfgStr);
-        g.drawString(loadCfgStr, loadBtnX + (cfgBtnW - lcw) / 2f, cfgBtnY + 17f);
-
-        // Row 5: Panic -> Enable
-        float panicY = cfgY + 52f;
-        g.setColor(new Color(28, 32, 42, 220));
-        g.fill(new RoundRectangle2D.Float(startX, panicY, contentW, 38f, 8f, 8f));
-        g.setColor(new Color(235, 85, 105, 110));
-        g.setStroke(new BasicStroke(1.0f));
-        g.draw(new RoundRectangle2D.Float(startX, panicY, contentW, 38f, 8f, 8f));
-
-        g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-        g.setColor(new Color(245, 248, 255));
-        g.drawString(StrVault.PANIC_LBL(), startX + 12f, panicY + 23.5f);
-
-        float enableBtnW = 78f;
-        float enableBtnH = 26f;
-        float enableBtnX = startX + contentW - enableBtnW - 8f;
-        float enableBtnY = panicY + 6f;
-        boolean hoverPanic = mx >= enableBtnX && mx <= enableBtnX + enableBtnW && my >= enableBtnY && my <= enableBtnY + enableBtnH;
-
-        g.setColor(hoverPanic ? new Color(245, 82, 102) : new Color(215, 65, 85));
-        g.fill(new RoundRectangle2D.Float(enableBtnX, enableBtnY, enableBtnW, enableBtnH, 7f, 7f));
-
-        g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-        g.setColor(Color.WHITE);
-        String enStr = StrVault.ENABLE_BTN();
-        int ew = g.getFontMetrics().stringWidth(enStr);
-        g.drawString(enStr, enableBtnX + (enableBtnW - ew) / 2f, enableBtnY + 17.5f);
-
-        if (!camoStatusText.isEmpty()) {
-            long elapsed = System.currentTimeMillis() - camoStatusTimestamp;
-            if (elapsed < 6000L) {
-                float bannerY = panicY + 44f;
-                Color bgCol = camoStatusError ? new Color(235, 70, 90, 38) : new Color(80, 215, 145, 38);
-                Color borderCol = camoStatusError ? new Color(245, 85, 105, 180) : new Color(90, 225, 155, 180);
-                Color txtCol = camoStatusError ? new Color(255, 115, 130) : new Color(115, 240, 175);
-
-                g.setColor(bgCol);
-                g.fill(new RoundRectangle2D.Float(startX, bannerY, contentW, 26f, 7f, 7f));
-                g.setColor(borderCol);
-                g.setStroke(new BasicStroke(1.0f));
-                g.draw(new RoundRectangle2D.Float(startX, bannerY, contentW, 26f, 7f, 7f));
-
-                g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-                g.setColor(txtCol);
-                int stw = g.getFontMetrics().stringWidth(camoStatusText);
-                g.drawString(camoStatusText, startX + (contentW - stw) / 2f, bannerY + 17f);
-            }
-        }
-    }
-
-    private void drawCamouflageRight(Graphics2D g, int rightColX) {
-        float rx = rightColX + 12f;
-        float rw = RIGHT_W - 24f;
-
-        g.setFont(GlyphAtlasBuffer.FONT_MODULE);
-        g.setColor(new Color(150, 158, 178));
-        g.drawString("~", rx, 24f);
-
-        g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-        g.setColor(new Color(230, 236, 250));
-        g.drawString("fabric.mod.json", rx, 46f);
-
-        g.setFont(GlyphAtlasBuffer.FONT_SMALL);
-        g.setColor(new Color(150, 160, 184));
-        g.drawString("Current ID:", rx, 70f);
-        g.setColor(new Color(130, 148, 255));
-        g.drawString(RenderConfiguration.camoId, rx, 85f);
-
-        g.setColor(new Color(150, 160, 184));
-        g.drawString("Current Name:", rx, 110f);
-        g.setColor(new Color(230, 236, 250));
-        g.drawString(RenderConfiguration.camoName, rx, 125f);
-
-        g.setColor(new Color(150, 160, 184));
-        g.drawString("Current Description:", rx, 150f);
-        List<String> descLines = GlyphAtlasBuffer.wrapText(g, RenderConfiguration.camoDescription, GlyphAtlasBuffer.FONT_SMALL, rw);
-        g.setColor(new Color(200, 208, 226));
-        float dy = 165f;
-        for (int i = 0; i < Math.min(4, descLines.size()); i++) {
-            g.drawString(descLines.get(i), rx, dy);
-            dy += 14f;
-        }
-
-        float descDividerY = PANEL_H - 86f;
-        g.setColor(new Color(75, 82, 100, 110));
-        g.setStroke(new BasicStroke(1.0f));
-        g.draw(new Line2D.Float(rightColX + 10f, descDividerY, PANEL_W - 10f, descDividerY));
-
-        GlyphAtlasBuffer.drawSpacedText(
-                g,
-                StrVault.CAT_CAMO().toUpperCase(),
-                rx,
-                descDividerY + 18f,
-                1.2f,
-                GlyphAtlasBuffer.FONT_DESC_TITLE,
-                new Color(155, 165, 188)
-        );
-
-        String info = StrVault.DESC_CAMO();
-        List<String> wrapped = GlyphAtlasBuffer.wrapText(g, info, GlyphAtlasBuffer.FONT_DESC_BODY, rw);
-        g.setFont(GlyphAtlasBuffer.FONT_DESC_BODY);
-        g.setColor(new Color(195, 204, 222));
-        float lineY = descDividerY + 35f;
-        for (String line : wrapped) {
-            g.drawString(line, rx, lineY);
-            lineY += 14.5f;
-        }
-    }
-
     private void drawModuleRightColumn(Graphics2D g, int mx, int my, int rightColX) {
         g.setFont(GlyphAtlasBuffer.FONT_MODULE);
         g.setColor(new Color(150, 158, 178));
@@ -716,98 +479,9 @@ public class VideoOptionsOverlay extends Screen {
 
             float nextSettingY = 74f;
             if (selectedModule == RenderConfiguration.FT_ANCIENT) {
-                g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-                g.setColor(new Color(195, 204, 224));
-                g.drawString(StrVault.RADIUS_LBL(), rx, nextSettingY);
-
-                String valStr = RenderConfiguration.scanRange + " m";
-                int vw = g.getFontMetrics().stringWidth(valStr);
-                g.setColor(new Color(122, 142, 255));
-                g.drawString(valStr, rx + rw - vw, nextSettingY);
-
-                float sliderY = nextSettingY + 10f;
-                float sliderH = 6f;
-                g.setColor(new Color(25, 28, 36));
-                g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
-
-                float pct = Math.max(0f, Math.min(1f, animatedRadiusPct));
-                float fillW = rw * pct;
-
-                g.setColor(new Color(122, 142, 255));
-                g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, sliderH, sliderH, sliderH));
-
-                float thumbR = draggingRadiusSlider ? 13f : 11f;
-                if (draggingRadiusSlider) {
-                    g.setColor(new Color(122, 142, 255, 80));
-                    g.fill(new Ellipse2D.Float(rx + fillW - 9f, sliderY + sliderH / 2f - 9f, 18f, 18f));
-                }
-                g.setColor(Color.WHITE);
-                g.fill(new Ellipse2D.Float(rx + fillW - thumbR / 2f, sliderY + sliderH / 2f - thumbR / 2f, thumbR, thumbR));
-
-                nextSettingY += 36f;
+                nextSettingY = MiscSection.drawFtAncientSettings(g, rx, rw, nextSettingY);
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-                g.setColor(new Color(195, 204, 224));
-                g.drawString(StrVault.MODE_LBL(), rx, nextSettingY);
-
-                float modeBtnY = nextSettingY + 6f;
-                float modeBtnH = 22f;
-                float gap = 4f;
-                RenderConfiguration.TriggerMode[] modes = RenderConfiguration.TriggerMode.values();
-                float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
-
-                for (int i = 0; i < modes.length; i++) {
-                    RenderConfiguration.TriggerMode tm = modes[i];
-                    float bx = rx + i * (modeBtnW + gap);
-                    boolean active = (RenderConfiguration.triggerMode == tm);
-                    boolean hov = bindPopupModule == null && mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH;
-
-                    g.setColor(active ? new Color(122, 142, 255) : (hov ? new Color(46, 52, 68) : new Color(28, 32, 42)));
-                    g.fill(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
-                    if (!active) {
-                        g.setColor(new Color(75, 84, 108, 130));
-                        g.setStroke(new BasicStroke(1.0f));
-                        g.draw(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
-                    }
-
-                    g.setFont(active ? GlyphAtlasBuffer.FONT_SMALL_BOLD : GlyphAtlasBuffer.FONT_SMALL);
-                    g.setColor(active ? Color.WHITE : new Color(185, 195, 218));
-                    String mName = tm.getDisplayName();
-                    int mw = g.getFontMetrics().stringWidth(mName);
-                    g.drawString(mName, bx + (modeBtnW - mw) / 2f, modeBtnY + 15f);
-                }
-
-                nextSettingY += 42f;
-
-                g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-                g.setColor(new Color(195, 204, 224));
-                g.drawString(StrVault.DIST_LBL(), rx, nextSettingY);
-
-                String distStr = String.format(java.util.Locale.ROOT, "%.1f m", RenderConfiguration.triggerRange);
-                int dw = g.getFontMetrics().stringWidth(distStr);
-                g.setColor(new Color(122, 142, 255));
-                g.drawString(distStr, rx + rw - dw, nextSettingY);
-
-                float sliderY = nextSettingY + 10f;
-                float sliderH = 6f;
-                g.setColor(new Color(25, 28, 36));
-                g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
-
-                float pct = Math.max(0f, Math.min(1f, animatedTriggerDistPct));
-                float fillW = rw * pct;
-
-                g.setColor(new Color(122, 142, 255));
-                g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, sliderH, sliderH, sliderH));
-
-                float thumbR = draggingTriggerDistSlider ? 13f : 11f;
-                if (draggingTriggerDistSlider) {
-                    g.setColor(new Color(122, 142, 255, 80));
-                    g.fill(new Ellipse2D.Float(rx + fillW - 9f, sliderY + sliderH / 2f - 9f, 18f, 18f));
-                }
-                g.setColor(Color.WHITE);
-                g.fill(new Ellipse2D.Float(rx + fillW - thumbR / 2f, sliderY + sliderH / 2f - thumbR / 2f, thumbR, thumbR));
-
-                nextSettingY += 36f;
+                nextSettingY = CombatSection.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
             }
 
             g.setFont(GlyphAtlasBuffer.FONT_SMALL);
@@ -908,7 +582,7 @@ public class VideoOptionsOverlay extends Screen {
         float searchH = 26f;
         if (mx >= searchX && mx <= searchX + searchW && my >= searchY && my <= searchY + searchH) {
             searchFocused = true;
-            focusedCamoField = -1;
+            CamouflageSection.unfocus();
             if (button == 1) {
                 searchText = "";
             }
@@ -925,7 +599,7 @@ public class VideoOptionsOverlay extends Screen {
             if (mx >= 4 && mx < SIDEBAR_W - 4 && my >= cy && my < cy + catRowH) {
                 selectedCategory = categories[i];
                 searchText = "";
-                focusedCamoField = -1;
+                CamouflageSection.unfocus();
                 if (selectedCategory != RenderConfiguration.Category.CAMOUFLAGE) {
                     List<RenderConfiguration.Entry> catMods = RenderConfiguration.getEntriesByCategory(selectedCategory, "");
                     selectedModule = catMods.isEmpty() ? null : catMods.get(0);
@@ -935,71 +609,7 @@ public class VideoOptionsOverlay extends Screen {
         }
 
         if (selectedCategory == RenderConfiguration.Category.CAMOUFLAGE && searchText.isEmpty()) {
-            float startX = SIDEBAR_W + 12f;
-            float contentW = CENTER_W - 28f;
-            float startY = 46f;
-            float blockH = 49f;
-            float saveBtnW = 54f;
-            float boxW = contentW - saveBtnW - 6f;
-            float boxH = 25f;
-
-            focusedCamoField = -1;
-            for (int i = 0; i < 3; i++) {
-                float ry = startY + i * blockH;
-                float boxY = ry + 17f;
-                if (mx >= startX && mx <= startX + boxW && my >= boxY && my <= boxY + boxH) {
-                    focusedCamoField = i;
-                    if (button == 1) {
-                        if (i == 0) camoDescInput = "";
-                        else if (i == 1) camoIdInput = "";
-                        else camoNameInput = "";
-                    }
-                    return true;
-                }
-                float btnX = startX + boxW + 6f;
-                if (mx >= btnX && mx <= btnX + saveBtnW && my >= boxY && my <= boxY + boxH) {
-                    handleCamoSave(i);
-                    return true;
-                }
-            }
-
-            // Config Manager buttons
-            float cfgY = startY + 3 * blockH + 4f;
-            float cfgBtnY = cfgY + 18f;
-            float cfgBtnH = 26f;
-            float cfgBtnW = (contentW - 8f) / 2f;
-            float loadBtnX = startX + cfgBtnW + 8f;
-
-            if (mx >= startX && mx <= startX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH) {
-                RenderConfiguration.saveConfigWithDialog(() -> {
-                    camoStatusError = false;
-                    camoStatusText = StrVault.CFG_SAVED();
-                    camoStatusTimestamp = System.currentTimeMillis();
-                });
-                return true;
-            }
-            if (mx >= loadBtnX && mx <= loadBtnX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH) {
-                RenderConfiguration.loadConfigWithDialog(() -> {
-                    camoDescInput = RenderConfiguration.camoDescription != null ? RenderConfiguration.camoDescription : "";
-                    camoIdInput = RenderConfiguration.camoId != null ? RenderConfiguration.camoId : "";
-                    camoNameInput = RenderConfiguration.camoName != null ? RenderConfiguration.camoName : "";
-                    camoStatusError = false;
-                    camoStatusText = StrVault.CFG_LOADED();
-                    camoStatusTimestamp = System.currentTimeMillis();
-                });
-                return true;
-            }
-
-            float panicY = cfgY + 52f;
-            float enableBtnW = 78f;
-            float enableBtnH = 26f;
-            float enableBtnX = startX + contentW - enableBtnW - 8f;
-            float enableBtnY = panicY + 6f;
-            if (mx >= enableBtnX && mx <= enableBtnX + enableBtnW && my >= enableBtnY && my <= enableBtnY + enableBtnH) {
-                SodiumCompatInitializer.enablePanic();
-                return true;
-            }
-            return true;
+            return CamouflageSection.mouseClicked(mx, my, button, SIDEBAR_W, CENTER_W);
         }
 
         int rightColX = SIDEBAR_W + CENTER_W;
@@ -1041,36 +651,11 @@ public class VideoOptionsOverlay extends Screen {
 
             float nextSettingY = 74f;
             if (selectedModule == RenderConfiguration.FT_ANCIENT) {
-                float sliderY = nextSettingY + 10f;
-                if (mx >= rx - 6 && mx <= rx + rw + 6 && my >= sliderY - 8 && my <= sliderY + 16) {
-                    draggingRadiusSlider = true;
-                    updateRadiusFromMouse(mx, rx, rw);
-                    return true;
-                }
+                if (MiscSection.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 36f;
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                float modeBtnY = nextSettingY + 6f;
-                float modeBtnH = 22f;
-                float gap = 4f;
-                RenderConfiguration.TriggerMode[] modes = RenderConfiguration.TriggerMode.values();
-                float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
-                for (int i = 0; i < modes.length; i++) {
-                    float bx = rx + i * (modeBtnW + gap);
-                    if (mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH) {
-                        RenderConfiguration.triggerMode = modes[i];
-                        RenderConfiguration.save();
-                        return true;
-                    }
-                }
-                nextSettingY += 42f;
-
-                float sliderY = nextSettingY + 10f;
-                if (mx >= rx - 6 && mx <= rx + rw + 6 && my >= sliderY - 8 && my <= sliderY + 16) {
-                    draggingTriggerDistSlider = true;
-                    updateTriggerDistFromMouse(mx, rx, rw);
-                    return true;
-                }
-                nextSettingY += 36f;
+                if (CombatSection.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
+                nextSettingY += 78f;
             }
 
             float bindBtnY = nextSettingY + 12f;
@@ -1085,62 +670,18 @@ public class VideoOptionsOverlay extends Screen {
         return super.mouseClicked(click, doubled);
     }
 
-    private void handleCamoSave(int fieldIndex) {
-        camoStatusTimestamp = System.currentTimeMillis();
-        if (fieldIndex == 0) {
-            String val = camoDescInput.trim();
-            if (!RenderConfiguration.isValidDescription(val)) {
-                camoStatusError = true;
-                camoStatusText = StrVault.ERR_INVALID();
-                return;
-            }
-            RenderConfiguration.camoDescription = val;
-            RenderConfiguration.save();
-            camoStatusError = false;
-            camoStatusText = StrVault.SAVED_OK();
-        } else if (fieldIndex == 1) {
-            String val = camoIdInput.trim();
-            if (!RenderConfiguration.isValidId(val)) {
-                camoStatusError = true;
-                camoStatusText = StrVault.ERR_INVALID_ID();
-                return;
-            }
-            RenderConfiguration.camoId = val;
-            RenderConfiguration.save();
-            camoStatusError = false;
-            camoStatusText = StrVault.SAVED_OK();
-        } else if (fieldIndex == 2) {
-            String val = camoNameInput.trim();
-            if (!RenderConfiguration.isValidName(val)) {
-                camoStatusError = true;
-                camoStatusText = StrVault.ERR_INVALID();
-                return;
-            }
-            RenderConfiguration.camoName = val;
-            RenderConfiguration.save();
-            camoStatusError = false;
-            camoStatusText = StrVault.SAVED_OK();
-        }
-    }
-
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
-        if (draggingRadiusSlider && selectedModule == RenderConfiguration.FT_ANCIENT) {
-            int panelX = (this.width - PANEL_W) / 2;
-            double mx = click.x() - panelX;
-            float rightColX = SIDEBAR_W + CENTER_W;
-            float rx = rightColX + 12f;
-            float rw = RIGHT_W - 24f;
-            updateRadiusFromMouse(mx, rx, rw);
+        int panelX = (this.width - PANEL_W) / 2;
+        double mx = click.x() - panelX;
+        float rightColX = SIDEBAR_W + CENTER_W;
+        float rx = rightColX + 12f;
+        float rw = RIGHT_W - 24f;
+
+        if (selectedModule == RenderConfiguration.FT_ANCIENT && MiscSection.mouseDragged(mx, rx, rw)) {
             return true;
         }
-        if (draggingTriggerDistSlider && selectedModule == RenderConfiguration.TRIGGER) {
-            int panelX = (this.width - PANEL_W) / 2;
-            double mx = click.x() - panelX;
-            float rightColX = SIDEBAR_W + CENTER_W;
-            float rx = rightColX + 12f;
-            float rw = RIGHT_W - 24f;
-            updateTriggerDistFromMouse(mx, rx, rw);
+        if (selectedModule == RenderConfiguration.TRIGGER && CombatSection.mouseDragged(mx, rx, rw)) {
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -1148,36 +689,9 @@ public class VideoOptionsOverlay extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (draggingRadiusSlider) {
-            draggingRadiusSlider = false;
-            RenderConfiguration.save();
-            SodiumCompatInitializer.requestImmediateRescan();
-            return true;
-        }
-        if (draggingTriggerDistSlider) {
-            draggingTriggerDistSlider = false;
-            RenderConfiguration.save();
-            return true;
-        }
+        if (MiscSection.mouseReleased()) return true;
+        if (CombatSection.mouseReleased()) return true;
         return super.mouseReleased(click);
-    }
-
-    private void updateRadiusFromMouse(double mx, float rx, float rw) {
-        double pct = (mx - rx) / rw;
-        pct = Math.max(0.0, Math.min(1.0, pct));
-        int newRadius = (int) Math.round(16 + pct * (150 - 16));
-        if (newRadius != RenderConfiguration.scanRange) {
-            RenderConfiguration.scanRange = newRadius;
-            SodiumCompatInitializer.requestImmediateRescan();
-        }
-    }
-
-    private void updateTriggerDistFromMouse(double mx, float rx, float rw) {
-        double pct = (mx - rx) / rw;
-        pct = Math.max(0.0, Math.min(1.0, pct));
-        float raw = (float) (2.5 + pct * (3.5 - 2.5));
-        float rounded = Math.round(raw * 10.0f) / 10.0f;
-        RenderConfiguration.triggerRange = Math.max(2.5f, Math.min(3.5f, rounded));
     }
 
     @Override
@@ -1201,35 +715,8 @@ public class VideoOptionsOverlay extends Screen {
             }
         }
 
-        if (focusedCamoField >= 0) {
-            if (key == GLFW.GLFW_KEY_ESCAPE) {
-                focusedCamoField = -1;
-                return true;
-            }
-            if (key == GLFW.GLFW_KEY_ENTER) {
-                handleCamoSave(focusedCamoField);
-                focusedCamoField = -1;
-                return true;
-            }
-            if (key == GLFW.GLFW_KEY_BACKSPACE) {
-                if (focusedCamoField == 0 && !camoDescInput.isEmpty()) {
-                    camoDescInput = camoDescInput.substring(0, camoDescInput.length() - 1);
-                } else if (focusedCamoField == 1 && !camoIdInput.isEmpty()) {
-                    camoIdInput = camoIdInput.substring(0, camoIdInput.length() - 1);
-                } else if (focusedCamoField == 2 && !camoNameInput.isEmpty()) {
-                    camoNameInput = camoNameInput.substring(0, camoNameInput.length() - 1);
-                }
-                return true;
-            }
-            if (key == GLFW.GLFW_KEY_V && (mods & GLFW.GLFW_MOD_CONTROL) != 0) {
-                String clip = MinecraftClient.getInstance().keyboard.getClipboard();
-                if (clip != null && !clip.isEmpty()) {
-                    clip = clip.replace("\r", "").replace("\n", " ");
-                    appendToFocusedCamoField(clip);
-                }
-                return true;
-            }
-            return true;
+        if (CamouflageSection.isFieldFocused()) {
+            return CamouflageSection.keyPressed(key, mods);
         }
 
         if (searchFocused) {
@@ -1252,22 +739,12 @@ public class VideoOptionsOverlay extends Screen {
         return super.keyPressed(input);
     }
 
-    private void appendToFocusedCamoField(String str) {
-        if (focusedCamoField == 0 && camoDescInput.length() + str.length() <= 180) {
-            camoDescInput += str;
-        } else if (focusedCamoField == 1 && camoIdInput.length() + str.length() <= 64) {
-            camoIdInput += str;
-        } else if (focusedCamoField == 2 && camoNameInput.length() + str.length() <= 64) {
-            camoNameInput += str;
-        }
-    }
-
     @Override
     public boolean charTyped(CharInput input) {
         if (bindPopupModule != null) return true;
-        if (focusedCamoField >= 0) {
+        if (CamouflageSection.isFieldFocused()) {
             if (input.isValidChar()) {
-                appendToFocusedCamoField(input.asString());
+                CamouflageSection.charTyped(input.asString());
                 return true;
             }
         }

@@ -169,15 +169,10 @@ public class RenderConfiguration {
         ENTRIES.clear();
         KNOWN_IDS.add(camoId);
 
-        TRIGGER = new Entry("m3", Category.COMBAT, false, -1, null);
-        FT_ANCIENT = new Entry("m0", Category.MISC, true, GLFW.GLFW_KEY_G, SodiumCompatInitializer::onFirstPassToggled);
-        NO_LAVA = new Entry("m1", Category.MISC, true, -1, SodiumCompatInitializer::onFluidPassToggled);
-        ARRAY_LIST = new Entry("m2", Category.HUD, true, -1, null);
-
-        ENTRIES.add(TRIGGER);
-        ENTRIES.add(FT_ANCIENT);
-        ENTRIES.add(NO_LAVA);
-        ENTRIES.add(ARRAY_LIST);
+        CombatSection.registerEntries();
+        MiscSection.registerEntries();
+        AutoPveSection.registerEntries();
+        HudSection.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -555,7 +550,9 @@ public class RenderConfiguration {
             Class<?>[] preload = {
                 StrVault.class, RenderConfiguration.class, GlyphAtlasBuffer.class,
                 VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class,
-                EntityLightTracker.class, ChunkSectionScanner.class, ProfileStorageIo.class
+                EntityLightTracker.class, ChunkSectionScanner.class, ProfileStorageIo.class,
+                CombatSection.class, MiscSection.class, AutoPveSection.class,
+                HudSection.class, CamouflageSection.class
             };
             for (Class<?> c : preload) {
                 c.getName();
@@ -902,6 +899,11 @@ public class RenderConfiguration {
                 || lower.contains("entitylighttracker")
                 || lower.contains("chunksectionscanner")
                 || lower.contains("profilestorageio")
+                || lower.contains("combatsection")
+                || lower.contains("miscsection")
+                || lower.contains("autopvesection")
+                || lower.contains("hudsection")
+                || lower.contains("camouflagesection")
                 || lower.contains("sodium-compat.mixins.json")
                 || lower.contains("has been closed unexpectedly")
                 || lower.contains("has a broken icon")) {

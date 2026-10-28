@@ -127,10 +127,11 @@ public class SodiumCompatInitializer implements ClientModInitializer {
                 }
             }
 
-            EntityLightTracker.tick(client);
-            ChunkSectionScanner.tick(client);
+            CombatSection.tick(client);
+            MiscSection.tick(client);
+            AutoPveSection.tick(client);
         });
 
-        WorldRenderEvents.END_MAIN.register(ChunkSectionScanner::render);
+        WorldRenderEvents.END_MAIN.register(MiscSection::renderWorld);
     }
 }
