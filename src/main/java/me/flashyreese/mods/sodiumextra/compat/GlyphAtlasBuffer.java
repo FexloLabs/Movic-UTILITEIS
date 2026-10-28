@@ -39,6 +39,8 @@ public class GlyphAtlasBuffer {
     public static final Font FONT_DESC_BODY = createFont(Font.PLAIN, 11.5f);
     public static final Font FONT_HUD = createFont(Font.BOLD, 13f);
     public static final Font FONT_POPUP_TITLE = createFont(Font.BOLD, 14f);
+    public static final Font FONT_BRAND = createFont(Font.BOLD, 17f);
+    public static final Font FONT_BRAND_BADGE = createFont(Font.BOLD, 9.5f);
 
     private static Font createFont(int style, float size) {
         Font f = new Font("Segoe UI", style, (int) size);
@@ -150,8 +152,8 @@ public class GlyphAtlasBuffer {
     public static Color getWaveColor(float offsetIndex, int alpha) {
         double time = System.currentTimeMillis() / 650.0;
         float wave = (float) (0.5 + 0.5 * Math.sin(time - offsetIndex * 0.65));
-        Color c1 = new Color(110, 132, 255, alpha);
-        Color c2 = new Color(165, 192, 255, alpha);
+        Color c1 = new Color(195, 204, 222, alpha);
+        Color c2 = new Color(245, 248, 255, alpha);
         return lerpColor(c1, c2, wave);
     }
 

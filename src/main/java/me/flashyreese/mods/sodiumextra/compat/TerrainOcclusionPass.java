@@ -49,23 +49,26 @@ public final class TerrainOcclusionPass {
 
         String valStr = RenderConfiguration.scanRange + " m";
         int vw = g.getFontMetrics().stringWidth(valStr);
-        g.setColor(new Color(122, 142, 255));
+        g.setColor(new Color(220, 228, 245));
         g.drawString(valStr, rx + rw - vw, startY);
 
         float sliderY = startY + 10f;
         float sliderH = 6f;
-        g.setColor(new Color(25, 28, 36));
+        g.setColor(new Color(22, 24, 30));
         g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
+        g.setColor(new Color(55, 60, 72, 120));
+        g.setStroke(new BasicStroke(1.0f));
+        g.draw(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
 
         float pct = Math.max(0f, Math.min(1f, animatedRadiusPct));
         float fillW = rw * pct;
 
-        g.setColor(new Color(122, 142, 255));
+        g.setColor(new Color(218, 225, 238));
         g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, sliderH, sliderH, sliderH));
 
         float thumbR = draggingRadiusSlider ? 13f : 11f;
         if (draggingRadiusSlider) {
-            g.setColor(new Color(122, 142, 255, 80));
+            g.setColor(new Color(225, 232, 248, 65));
             g.fill(new Ellipse2D.Float(rx + fillW - 9f, sliderY + sliderH / 2f - 9f, 18f, 18f));
         }
         g.setColor(Color.WHITE);

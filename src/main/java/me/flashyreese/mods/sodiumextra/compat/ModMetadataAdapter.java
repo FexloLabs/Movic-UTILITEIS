@@ -67,7 +67,7 @@ public final class ModMetadataAdapter {
             g.setColor(focused ? new Color(20, 23, 30) : new Color(26, 30, 39));
             g.fill(new RoundRectangle2D.Float(startX, boxY, boxW, boxH, 7f, 7f));
 
-            g.setColor(focused ? new Color(122, 142, 255, 220) : (hoverBox ? new Color(95, 106, 134, 180) : new Color(65, 72, 90, 140)));
+            g.setColor(focused ? new Color(215, 222, 238, 220) : (hoverBox ? new Color(130, 140, 165, 180) : new Color(60, 66, 80, 140)));
             g.setStroke(new BasicStroke(focused ? 1.3f : 1.0f));
             g.draw(new RoundRectangle2D.Float(startX, boxY, boxW, boxH, 7f, 7f));
 
@@ -93,11 +93,11 @@ public final class ModMetadataAdapter {
 
             float btnX = startX + boxW + 6f;
             boolean hoverSave = mx >= btnX && mx <= btnX + saveBtnW && my >= boxY && my <= boxY + boxH;
-            g.setColor(hoverSave ? new Color(135, 154, 255) : new Color(112, 132, 245));
+            g.setColor(hoverSave ? new Color(232, 238, 248) : new Color(212, 220, 235));
             g.fill(new RoundRectangle2D.Float(btnX, boxY, saveBtnW, boxH, 7f, 7f));
 
             g.setFont(GlyphAtlasBuffer.FONT_MODULE_ACTIVE);
-            g.setColor(Color.WHITE);
+            g.setColor(new Color(16, 18, 24));
             String saveStr = StrVault.SAVE_BTN();
             int sw = g.getFontMetrics().stringWidth(saveStr);
             g.drawString(saveStr, btnX + (saveBtnW - sw) / 2f, boxY + 17f);
@@ -114,19 +114,19 @@ public final class ModMetadataAdapter {
         float cfgBtnW = (contentW - 8f) / 2f;
 
         boolean hoverSaveCfg = mx >= startX && mx <= startX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH;
-        g.setColor(hoverSaveCfg ? new Color(135, 154, 255) : new Color(112, 132, 245));
+        g.setColor(hoverSaveCfg ? new Color(232, 238, 248) : new Color(212, 220, 235));
         g.fill(new RoundRectangle2D.Float(startX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
         g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);
-        g.setColor(Color.WHITE);
+        g.setColor(new Color(16, 18, 24));
         String saveCfgStr = StrVault.SAVE_CFG_BTN();
         int scw = g.getFontMetrics().stringWidth(saveCfgStr);
         g.drawString(saveCfgStr, startX + (cfgBtnW - scw) / 2f, cfgBtnY + 17f);
 
         float loadBtnX = startX + cfgBtnW + 8f;
         boolean hoverLoadCfg = mx >= loadBtnX && mx <= loadBtnX + cfgBtnW && my >= cfgBtnY && my <= cfgBtnY + cfgBtnH;
-        g.setColor(hoverLoadCfg ? new Color(58, 66, 86) : new Color(36, 41, 54));
+        g.setColor(hoverLoadCfg ? new Color(42, 46, 56) : new Color(24, 26, 32));
         g.fill(new RoundRectangle2D.Float(loadBtnX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
-        g.setColor(new Color(112, 132, 245, 160));
+        g.setColor(hoverLoadCfg ? new Color(200, 210, 230, 200) : new Color(140, 150, 172, 140));
         g.setStroke(new BasicStroke(1.0f));
         g.draw(new RoundRectangle2D.Float(loadBtnX, cfgBtnY, cfgBtnW, cfgBtnH, 7f, 7f));
         g.setFont(GlyphAtlasBuffer.FONT_SMALL_BOLD);

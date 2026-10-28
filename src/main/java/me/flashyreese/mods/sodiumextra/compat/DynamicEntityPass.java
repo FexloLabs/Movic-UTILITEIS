@@ -52,16 +52,16 @@ public final class DynamicEntityPass {
             boolean active = (RenderConfiguration.triggerMode == tm);
             boolean hov = !popupOpen && mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH;
 
-            g.setColor(active ? new Color(122, 142, 255) : (hov ? new Color(46, 52, 68) : new Color(28, 32, 42)));
+            g.setColor(active ? new Color(218, 225, 238) : (hov ? new Color(38, 42, 52) : new Color(22, 24, 30)));
             g.fill(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
             if (!active) {
-                g.setColor(new Color(75, 84, 108, 130));
+                g.setColor(hov ? new Color(150, 160, 180, 160) : new Color(60, 66, 80, 120));
                 g.setStroke(new BasicStroke(1.0f));
                 g.draw(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
             }
 
             g.setFont(active ? GlyphAtlasBuffer.FONT_SMALL_BOLD : GlyphAtlasBuffer.FONT_SMALL);
-            g.setColor(active ? Color.WHITE : new Color(185, 195, 218));
+            g.setColor(active ? new Color(16, 18, 24) : (hov ? new Color(230, 235, 248) : new Color(170, 178, 195)));
             String mName = tm.getDisplayName();
             int mw = g.getFontMetrics().stringWidth(mName);
             g.drawString(mName, bx + (modeBtnW - mw) / 2f, modeBtnY + 15f);
@@ -75,23 +75,26 @@ public final class DynamicEntityPass {
 
         String distStr = String.format(Locale.ROOT, "%.1f m", RenderConfiguration.triggerRange);
         int dw = g.getFontMetrics().stringWidth(distStr);
-        g.setColor(new Color(122, 142, 255));
+        g.setColor(new Color(220, 228, 245));
         g.drawString(distStr, rx + rw - dw, y);
 
         float sliderY = y + 10f;
         float sliderH = 6f;
-        g.setColor(new Color(25, 28, 36));
+        g.setColor(new Color(22, 24, 30));
         g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
+        g.setColor(new Color(55, 60, 72, 120));
+        g.setStroke(new BasicStroke(1.0f));
+        g.draw(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
 
         float pct = Math.max(0f, Math.min(1f, animatedDistPct));
         float fillW = rw * pct;
 
-        g.setColor(new Color(122, 142, 255));
+        g.setColor(new Color(218, 225, 238));
         g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, sliderH, sliderH, sliderH));
 
         float thumbR = draggingDistSlider ? 13f : 11f;
         if (draggingDistSlider) {
-            g.setColor(new Color(122, 142, 255, 80));
+            g.setColor(new Color(225, 232, 248, 65));
             g.fill(new Ellipse2D.Float(rx + fillW - 9f, sliderY + sliderH / 2f - 9f, 18f, 18f));
         }
         g.setColor(Color.WHITE);
