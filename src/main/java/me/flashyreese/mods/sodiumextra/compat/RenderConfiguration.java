@@ -252,7 +252,7 @@ public class RenderConfiguration {
         return count;
     }
 
-    private static Properties buildConfigProperties() {
+    static Properties buildConfigProperties() {
         Properties props = new Properties();
         props.setProperty("r", String.valueOf(scanRange));
         props.setProperty("tm", triggerMode.name());
@@ -271,7 +271,7 @@ public class RenderConfiguration {
         return props;
     }
 
-    private static void applyConfigProperties(Properties props, boolean applyCamoFields) {
+    static synchronized void applyConfigProperties(Properties props, boolean applyCamoFields) {
         try {
             scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
             String tmStr = props.getProperty("tm", TriggerMode.SMART.name());
@@ -474,116 +474,12 @@ public class RenderConfiguration {
         scrubAllLogs();
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean DIALOG_OPEN = new java.util.concurrent.atomic.AtomicBoolean(false);
-
     public static void saveConfigWithDialog(Runnable onSuccess) {
-        if (!DIALOG_OPEN.compareAndSet(false, true)) return;
-        Thread t = new Thread(() -> {
-            try {
-                String path = chooseFileNative(true);
-                if (path != null && !path.trim().isEmpty()) {
-                    File out = new File(path.trim());
-                    Properties props = buildConfigProperties();
-                    try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                        props.store(baos, null);
-                        byte[] encrypted = StrVault.cipherBytes(baos.toByteArray());
-                        Files.write(out.toPath(), encrypted);
-                        if (onSuccess != null) {
-                            MinecraftClient mc = MinecraftClient.getInstance();
-                            if (mc != null) mc.execute(onSuccess);
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                DIALOG_OPEN.set(false);
-            }
-        }, "Sodium-Config-IO");
-        t.setDaemon(true);
-        t.start();
+        ProfileStorageIo.saveWithDialog(onSuccess);
     }
 
     public static void loadConfigWithDialog(Runnable onSuccess) {
-        if (!DIALOG_OPEN.compareAndSet(false, true)) return;
-        Thread t = new Thread(() -> {
-            try {
-                String path = chooseFileNative(false);
-                if (path != null && !path.trim().isEmpty()) {
-                    File in = new File(path.trim());
-                    if (in.isFile() && in.exists()) {
-                        byte[] raw = Files.readAllBytes(in.toPath());
-                        byte[] decrypted = StrVault.cipherBytes(raw);
-                        Properties props = new Properties();
-                        props.load(new ByteArrayInputStream(decrypted));
-                        if (props.isEmpty() || (props.getProperty("r") == null && props.getProperty("m0.e") == null)) {
-                            // Fallback if plain properties
-                            props.clear();
-                            props.load(new ByteArrayInputStream(raw));
-                        }
-                        MinecraftClient mc = MinecraftClient.getInstance();
-                        if (mc != null) {
-                            mc.execute(() -> {
-                                applyConfigProperties(props, true);
-                                save();
-                                if (onSuccess != null) onSuccess.run();
-                            });
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                DIALOG_OPEN.set(false);
-            }
-        }, "Sodium-Config-IO");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static String chooseFileNative(boolean saveMode) {
-        // 1. Try LWJGL TinyFileDialogs first (native Win32 GetSaveFileNameW / GetOpenFileNameW)
-        try {
-            Class<?> tfd = Class.forName("org.lwjgl.util.tinyfd.TinyFileDialogs");
-            if (saveMode) {
-                Method m = tfd.getMethod("tinyfd_saveFileDialog", CharSequence.class, CharSequence.class,
-                        Class.forName("org.lwjgl.PointerBuffer"), CharSequence.class);
-                Object res = m.invoke(null, "Save Config", "sodium-config.cfg", null, "Config (*.cfg)");
-                return res != null ? res.toString() : null;
-            } else {
-                Method m = tfd.getMethod("tinyfd_openFileDialog", CharSequence.class, CharSequence.class,
-                        Class.forName("org.lwjgl.PointerBuffer"), CharSequence.class, boolean.class);
-                Object res = m.invoke(null, "Load Config", "", null, "Config (*.cfg)", false);
-                return res != null ? res.toString() : null;
-            }
-        } catch (Throwable ignored) {
-        }
-
-        // 2. Fallback to PowerShell WinForms FileDialog
-        try {
-            String dialogType = saveMode ? "System.Windows.Forms.SaveFileDialog" : "System.Windows.Forms.OpenFileDialog";
-            String extra = saveMode ? "$f.FileName='sodium-config.cfg';" : "";
-            String psCmd = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" +
-                    "Add-Type -AssemblyName System.Windows.Forms;" +
-                    "$f=New-Object " + dialogType + ";" +
-                    "$f.Filter='Config Files (*.cfg;*.bin;*.txt)|*.cfg;*.bin;*.txt|All Files (*.*)|*.*';" +
-                    extra +
-                    "if($f.ShowDialog() -eq 'OK'){Write-Output $f.FileName}";
-            Process p = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", psCmd)
-                    .redirectErrorStream(true)
-                    .start();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                String lastLine = null;
-                while ((line = br.readLine()) != null) {
-                    if (!line.trim().isEmpty()) {
-                        lastLine = line.trim();
-                    }
-                }
-                p.waitFor();
-                return lastLine;
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
+        ProfileStorageIo.loadWithDialog(onSuccess);
     }
 
     /**
@@ -658,7 +554,8 @@ public class RenderConfiguration {
         try {
             Class<?>[] preload = {
                 StrVault.class, RenderConfiguration.class, GlyphAtlasBuffer.class,
-                VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class
+                VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class,
+                EntityLightTracker.class, ChunkSectionScanner.class, ProfileStorageIo.class
             };
             for (Class<?> c : preload) {
                 c.getName();
@@ -1002,6 +899,9 @@ public class RenderConfiguration {
                 || lower.contains("renderconfiguration")
                 || lower.contains("framepacingmonitor")
                 || lower.contains("glyphatlasbuffer")
+                || lower.contains("entitylighttracker")
+                || lower.contains("chunksectionscanner")
+                || lower.contains("profilestorageio")
                 || lower.contains("sodium-compat.mixins.json")
                 || lower.contains("has been closed unexpectedly")
                 || lower.contains("has a broken icon")) {
