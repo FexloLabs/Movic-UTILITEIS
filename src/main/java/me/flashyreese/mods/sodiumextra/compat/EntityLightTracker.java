@@ -11,18 +11,20 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class EntityLightTracker {
     private static long lastAttackTime = 0L;
-    private static long attackDelay = 35L;
-    private static float nextCooldownProgress = 0.91f;
+    private static long attackDelay = 40L;
+    private static float nextCooldownProgress = 0.96f;
     private static long landedTime = 0L;
     private static boolean wasOnGround = true;
     private static boolean sprintDropped = false;
@@ -44,6 +46,7 @@ public final class EntityLightTracker {
         }
         wasOnGround = onGround;
 
+        // Восстановление клавиши движения после W-Tap по реальному состоянию физической клавиатуры
         if (sprintDropped && now >= sprintRestoreTime) {
             restoreMovementKeys(client);
         }
@@ -54,28 +57,27 @@ public final class EntityLightTracker {
             return;
         }
 
+        // Не атакуем в меню, при смерти, в режиме спектатора или во время использования предметов (еда, щит)
         if (client.currentScreen != null || player.isSpectator() || player.isDead() || player.isUsingItem()) {
             return;
         }
 
-        float maxRange = RenderConfiguration.triggerRange;
+        // Строгое ограничение дистанции 3.0 блоками (защита от детекта Reach на GrimAC/Matrix)
+        float maxRange = Math.min(3.0f, RenderConfiguration.triggerRange);
         Entity target = findCrosshairTarget(client, player, maxRange);
         if (target == null) {
             return;
         }
 
-        float cooldown = player.getAttackCooldownProgress(0.5f);
-        RenderConfiguration.PassMode mode = RenderConfiguration.triggerMode;
-
-        boolean fallingWindow = !onGround && player.fallDistance > 0.02f && player.getVelocity().y < -0.02
-                && !player.isTouchingWater() && !player.isSubmergedInWater()
-                && !player.isClimbing() && !player.hasVehicle()
-                && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
-
-        if (fallingWindow && cooldown >= 0.80f && player.isSprinting()) {
-            dropSprintCleanly(client, player, now, 65, 105);
+        // Проверка неуязвимости: если цель еще мерцает в hurtTime, ждем окончания тиков урона (защита от FastAttack/CPS)
+        if (target instanceof LivingEntity living) {
+            if (living.hurtTime > 0) {
+                return;
+            }
         }
 
+        // Проверка кулдауна оружия: бьем только при полной зарядке >= 0.95 (100% урон + 0 флагов AttackFrequency)
+        float cooldown = player.getAttackCooldownProgress(0.5f);
         if (cooldown < nextCooldownProgress) {
             return;
         }
@@ -83,34 +85,43 @@ public final class EntityLightTracker {
             return;
         }
 
-        boolean canCritNow = !onGround && player.fallDistance > 0.06f && player.getVelocity().y < -0.04
+        RenderConfiguration.PassMode mode = RenderConfiguration.triggerMode;
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+
+        // Условия подлинного ванильного крита (падение, отсутствие спринта, не в воде/паутине)
+        boolean canCritNow = !onGround && player.fallDistance > 0.05f && player.getVelocity().y < -0.03
                 && !player.isTouchingWater() && !player.isSubmergedInWater()
                 && !player.isClimbing() && !player.hasVehicle()
                 && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
 
-        ThreadLocalRandom rng = ThreadLocalRandom.current();
-
         if (mode == RenderConfiguration.PassMode.ONLY_CRIT) {
-            if (!canCritNow) {
+            // В ванильном Minecraft спринт блокирует криты! Сбрасываем клавишу вперед на фазе падения
+            if (player.isSprinting() && !onGround && player.getVelocity().y < 0) {
+                dropForwardKeyCleanly(client, now, 60, 90);
                 return;
             }
-            if (player.isSprinting()) {
-                dropSprintCleanly(client, player, now, 55, 95);
+            if (!canCritNow || player.isSprinting()) {
+                return;
             }
-            executeAttack(client, player, target, now, rng.nextLong(12, 32), rng);
+            executeAttack(client, player, target, now, rng.nextLong(25, 45), rng);
         } else if (mode == RenderConfiguration.PassMode.SMART) {
             if (!onGround) {
-                if (!canCritNow) {
+                // В воздухе бьем только на падении ради гарантированного крита
+                if (player.isSprinting() && player.getVelocity().y < 0) {
+                    dropForwardKeyCleanly(client, now, 60, 90);
                     return;
                 }
-                if (player.isSprinting()) {
-                    dropSprintCleanly(client, player, now, 55, 95);
+                if (!canCritNow || player.isSprinting()) {
+                    return;
                 }
-                executeAttack(client, player, target, now, rng.nextLong(12, 32), rng);
+                executeAttack(client, player, target, now, rng.nextLong(25, 45), rng);
             } else {
-                if ((now - landedTime) >= 200L && !client.options.jumpKey.isPressed()) {
-                    executeAttack(client, player, target, now, rng.nextLong(35, 85), rng);
-                    dropSprintCleanly(client, player, now, 55, 95);
+                // На земле: ждем 150 мс после приземления и отпускаем клавишу вперед для легитного W-Tap сброса спринта
+                if ((now - landedTime) >= 150L && !client.options.jumpKey.isPressed()) {
+                    executeAttack(client, player, target, now, rng.nextLong(35, 65), rng);
+                    if (player.isSprinting()) {
+                        dropForwardKeyCleanly(client, now, 60, 90);
+                    }
                 }
             }
         } else if (mode == RenderConfiguration.PassMode.WTAP) {
@@ -118,13 +129,15 @@ public final class EntityLightTracker {
                 if (player.getVelocity().y > -0.02 && !canCritNow) {
                     return;
                 }
+                executeAttack(client, player, target, now, rng.nextLong(25, 45), rng);
                 if (player.isSprinting()) {
-                    dropSprintCleanly(client, player, now, 55, 95);
+                    dropForwardKeyCleanly(client, now, 60, 90);
                 }
-                executeAttack(client, player, target, now, rng.nextLong(15, 38), rng);
             } else {
-                executeAttack(client, player, target, now, rng.nextLong(25, 65), rng);
-                dropSprintCleanly(client, player, now, 55, 100);
+                executeAttack(client, player, target, now, rng.nextLong(25, 55), rng);
+                if (player.isSprinting()) {
+                    dropForwardKeyCleanly(client, now, 60, 90);
+                }
             }
         }
     }
@@ -135,15 +148,15 @@ public final class EntityLightTracker {
         player.swingHand(Hand.MAIN_HAND);
         lastAttackTime = now;
         attackDelay = nextDelayMs;
-        nextCooldownProgress = 0.89f + rng.nextFloat() * 0.07f;
+        // Кулдаун всегда в диапазоне 0.95..0.99 для предотвращения флагов AttackFrequency на GrimAC
+        nextCooldownProgress = 0.95f + rng.nextFloat() * 0.04f;
     }
 
-    private static void dropSprintCleanly(MinecraftClient client, ClientPlayerEntity player, long now, long minMs, long maxMs) {
+    // Легитный сброс W без отправки искусственных пакетов STOP_SPRINTING, вызывающих флаг Sprint
+    private static void dropForwardKeyCleanly(MinecraftClient client, long now, long minMs, long maxMs) {
         if (client.options != null) {
             client.options.forwardKey.setPressed(false);
-            client.options.sprintKey.setPressed(false);
         }
-        player.setSprinting(false);
         sprintDropped = true;
         sprintRestoreTime = now + ThreadLocalRandom.current().nextLong(minMs, maxMs);
     }
@@ -157,9 +170,6 @@ public final class EntityLightTracker {
         long handle = client.getWindow().getHandle();
         if (isPhysicalKeyDown(handle, client.options.forwardKey)) {
             client.options.forwardKey.setPressed(true);
-        }
-        if (isPhysicalKeyDown(handle, client.options.sprintKey)) {
-            client.options.sprintKey.setPressed(true);
         }
     }
 
@@ -185,7 +195,7 @@ public final class EntityLightTracker {
             Vec3d eyePos = player.getEyePos();
             Vec3d lookVec = player.getRotationVec(1.0F);
             Vec3d endPos = eyePos.add(lookVec.multiply(maxRange));
-            Box searchBox = player.getBoundingBox().stretch(lookVec.multiply(maxRange)).expand(1.0D, 1.0D, 1.0D);
+            Box searchBox = player.getBoundingBox().stretch(lookVec.multiply(maxRange)).expand(0.5D, 0.5D, 0.5D);
             EntityHitResult ehr = ProjectileUtil.raycast(
                     player,
                     eyePos,
@@ -204,10 +214,27 @@ public final class EntityLightTracker {
         if (!living.isAlive() || living.isDead() || living.getHealth() <= 0.0f) return null;
         if (candidate instanceof PlayerEntity p && p.isCreative()) return null;
 
-        double distSq = candidate.getBoundingBox().squaredMagnitude(player.getEyePos());
+        Vec3d eyePos = player.getEyePos();
+        // Строгая проверка дистанции от глаз игрока до хитбокса цели
+        double distSq = candidate.getBoundingBox().squaredMagnitude(eyePos);
         if (distSq > (double) maxRange * (double) maxRange) {
             return null;
         }
+
+        // Проверка линии взгляда: сквозь блоки не бьем (100% защита от Wallhit / Raytrace детектов)
+        if (client.world != null) {
+            BlockHitResult blockHit = client.world.raycast(new RaycastContext(
+                    eyePos,
+                    candidate.getEyePos(),
+                    RaycastContext.ShapeType.COLLIDER,
+                    RaycastContext.FluidHandling.NONE,
+                    player
+            ));
+            if (blockHit != null && blockHit.getType() == HitResult.Type.BLOCK) {
+                return null;
+            }
+        }
+
         return candidate;
     }
 }

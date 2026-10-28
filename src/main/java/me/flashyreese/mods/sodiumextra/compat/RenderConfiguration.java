@@ -277,7 +277,7 @@ public class RenderConfiguration {
             }
             try {
                 float trVal = Float.parseFloat(props.getProperty("tr", "3.0"));
-                triggerRange = Math.max(2.5f, Math.min(3.5f, trVal));
+                triggerRange = Math.max(2.0f, Math.min(3.0f, trVal));
             } catch (NumberFormatException ignored) {
                 triggerRange = 3.0f;
             }

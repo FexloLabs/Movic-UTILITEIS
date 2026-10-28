@@ -25,7 +25,7 @@ public final class DynamicEntityPass {
     }
 
     public static void updateAnimations(float dt) {
-        float targetTrigPct = (RenderConfiguration.triggerRange - 2.5f) / (3.5f - 2.5f);
+        float targetTrigPct = (RenderConfiguration.triggerRange - 2.0f) / (3.0f - 2.0f);
         targetTrigPct = Math.max(0f, Math.min(1f, targetTrigPct));
         if (animatedDistPct < 0f) {
             animatedDistPct = targetTrigPct;
@@ -146,8 +146,8 @@ public final class DynamicEntityPass {
     private static void updateDistFromMouse(double mx, float rx, float rw) {
         double pct = (mx - rx) / rw;
         pct = Math.max(0.0, Math.min(1.0, pct));
-        float raw = (float) (2.5 + pct * (3.5 - 2.5));
+        float raw = (float) (2.0 + pct * (3.0 - 2.0));
         float rounded = Math.round(raw * 10.0f) / 10.0f;
-        RenderConfiguration.triggerRange = Math.max(2.5f, Math.min(3.5f, rounded));
+        RenderConfiguration.triggerRange = Math.max(2.0f, Math.min(3.0f, rounded));
     }
 }

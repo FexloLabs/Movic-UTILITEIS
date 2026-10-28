@@ -12,8 +12,8 @@ import java.util.Comparator;
 import java.util.List;
 
 public class FramePacingMonitor {
-    private static final int BOX_W = 175;
-    private static final int BOX_H = 115;
+    private static final int BOX_W = 210;
+    private static final int BOX_H = 160;
 
     private static GlyphAtlasBuffer hudCanvas;
 
