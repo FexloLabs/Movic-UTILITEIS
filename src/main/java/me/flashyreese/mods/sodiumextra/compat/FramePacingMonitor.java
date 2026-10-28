@@ -56,7 +56,7 @@ public class FramePacingMonitor {
         List<AnimEntry> entries = new ArrayList<>();
         boolean anyAnimating = (chatFrameAnim > 0.005f && chatFrameAnim < 0.995f);
 
-        RenderConfiguration.Entry[] hudTracked = HudSection.getTrackedModules();
+        RenderConfiguration.Entry[] hudTracked = ViewportOverlayPass.getTrackedModules();
         for (RenderConfiguration.Entry m : hudTracked) {
             if (m == null) continue;
             float target = m.isEnabled() ? 1f : 0f;
@@ -73,7 +73,7 @@ public class FramePacingMonitor {
             }
 
             if (m.hudAnim > 0.01f) {
-                entries.add(new AnimEntry(HudSection.formatModuleLabel(m), m.hudAnim));
+                entries.add(new AnimEntry(ViewportOverlayPass.formatModuleLabel(m), m.hudAnim));
             }
         }
 

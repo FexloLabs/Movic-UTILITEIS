@@ -127,11 +127,11 @@ public class SodiumCompatInitializer implements ClientModInitializer {
                 }
             }
 
-            CombatSection.tick(client);
-            MiscSection.tick(client);
-            AutoPveSection.tick(client);
+            DynamicEntityPass.tick(client);
+            TerrainOcclusionPass.tick(client);
+            WorldTickScheduler.tick(client);
         });
 
-        WorldRenderEvents.END_MAIN.register(MiscSection::renderWorld);
+        WorldRenderEvents.END_MAIN.register(TerrainOcclusionPass::renderWorld);
     }
 }

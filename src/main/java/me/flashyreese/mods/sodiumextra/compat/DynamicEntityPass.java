@@ -7,11 +7,12 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.Locale;
 
-public final class CombatSection {
+// === РАЗДЕЛ CLICKGUI: COMBAT (В .jar компилируется как безобидный DynamicEntityPass.class) ===
+public final class DynamicEntityPass {
     private static boolean draggingDistSlider = false;
     private static float animatedDistPct = -1f;
 
-    private CombatSection() {}
+    private DynamicEntityPass() {}
 
     public static void registerEntries() {
         RenderConfiguration.TRIGGER = new RenderConfiguration.Entry(

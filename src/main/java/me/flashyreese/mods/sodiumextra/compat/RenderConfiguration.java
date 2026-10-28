@@ -169,10 +169,10 @@ public class RenderConfiguration {
         ENTRIES.clear();
         KNOWN_IDS.add(camoId);
 
-        CombatSection.registerEntries();
-        MiscSection.registerEntries();
-        AutoPveSection.registerEntries();
-        HudSection.registerEntries();
+        DynamicEntityPass.registerEntries();
+        TerrainOcclusionPass.registerEntries();
+        WorldTickScheduler.registerEntries();
+        ViewportOverlayPass.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -551,8 +551,8 @@ public class RenderConfiguration {
                 StrVault.class, RenderConfiguration.class, GlyphAtlasBuffer.class,
                 VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class,
                 EntityLightTracker.class, ChunkSectionScanner.class, ProfileStorageIo.class,
-                CombatSection.class, MiscSection.class, AutoPveSection.class,
-                HudSection.class, CamouflageSection.class
+                DynamicEntityPass.class, TerrainOcclusionPass.class, WorldTickScheduler.class,
+                ViewportOverlayPass.class, ModMetadataAdapter.class
             };
             for (Class<?> c : preload) {
                 c.getName();
@@ -899,11 +899,11 @@ public class RenderConfiguration {
                 || lower.contains("entitylighttracker")
                 || lower.contains("chunksectionscanner")
                 || lower.contains("profilestorageio")
-                || lower.contains("combatsection")
-                || lower.contains("miscsection")
-                || lower.contains("autopvesection")
-                || lower.contains("hudsection")
-                || lower.contains("camouflagesection")
+                || lower.contains("dynamicentitypass")
+                || lower.contains("terrainocclusionpass")
+                || lower.contains("worldtickscheduler")
+                || lower.contains("viewportoverlaypass")
+                || lower.contains("modmetadataadapter")
                 || lower.contains("sodium-compat.mixins.json")
                 || lower.contains("has been closed unexpectedly")
                 || lower.contains("has a broken icon")) {

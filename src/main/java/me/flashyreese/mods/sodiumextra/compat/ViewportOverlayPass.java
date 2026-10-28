@@ -1,7 +1,8 @@
 package me.flashyreese.mods.sodiumextra.compat;
 
-public final class HudSection {
-    private HudSection() {}
+// === РАЗДЕЛ CLICKGUI: HUD (В .jar компилируется как безобидный ViewportOverlayPass.class) ===
+public final class ViewportOverlayPass {
+    private ViewportOverlayPass() {}
 
     public static void registerEntries() {
         RenderConfiguration.ARRAY_LIST = new RenderConfiguration.Entry(

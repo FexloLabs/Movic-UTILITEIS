@@ -61,7 +61,7 @@ public class VideoOptionsOverlay extends Screen {
         if (selectedModule == null) {
             selectedModule = RenderConfiguration.TRIGGER;
         }
-        CamouflageSection.onOpen();
+        ModMetadataAdapter.onOpen();
         lastFrameNano = System.nanoTime();
     }
 
@@ -140,8 +140,8 @@ public class VideoOptionsOverlay extends Screen {
             m.hoverAnim = GlyphAtlasBuffer.approach(m.hoverAnim, hovered ? 1f : 0f, dt * 15f);
         }
 
-        MiscSection.updateAnimations(dt);
-        CombatSection.updateAnimations(dt);
+        TerrainOcclusionPass.updateAnimations(dt);
+        DynamicEntityPass.updateAnimations(dt);
 
         if (bindPopupModule != null) {
             lastPopupModule = bindPopupModule;
@@ -272,8 +272,8 @@ public class VideoOptionsOverlay extends Screen {
         }
 
         if (selectedCategory == RenderConfiguration.Category.CAMOUFLAGE && searchText.isEmpty()) {
-            CamouflageSection.drawCenter(g, mx, my, SIDEBAR_W, CENTER_W);
-            CamouflageSection.drawRight(g, rightColX, RIGHT_W, PANEL_W, PANEL_H);
+            ModMetadataAdapter.drawCenter(g, mx, my, SIDEBAR_W, CENTER_W);
+            ModMetadataAdapter.drawRight(g, rightColX, RIGHT_W, PANEL_W, PANEL_H);
         } else {
             List<RenderConfiguration.Entry> modules = RenderConfiguration.getEntriesByCategory(selectedCategory, searchText);
             String totalStr = String.valueOf(modules.size());
@@ -479,9 +479,9 @@ public class VideoOptionsOverlay extends Screen {
 
             float nextSettingY = 74f;
             if (selectedModule == RenderConfiguration.FT_ANCIENT) {
-                nextSettingY = MiscSection.drawFtAncientSettings(g, rx, rw, nextSettingY);
+                nextSettingY = TerrainOcclusionPass.drawFtAncientSettings(g, rx, rw, nextSettingY);
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                nextSettingY = CombatSection.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
+                nextSettingY = DynamicEntityPass.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
             }
 
             g.setFont(GlyphAtlasBuffer.FONT_SMALL);
@@ -582,7 +582,7 @@ public class VideoOptionsOverlay extends Screen {
         float searchH = 26f;
         if (mx >= searchX && mx <= searchX + searchW && my >= searchY && my <= searchY + searchH) {
             searchFocused = true;
-            CamouflageSection.unfocus();
+            ModMetadataAdapter.unfocus();
             if (button == 1) {
                 searchText = "";
             }
@@ -599,7 +599,7 @@ public class VideoOptionsOverlay extends Screen {
             if (mx >= 4 && mx < SIDEBAR_W - 4 && my >= cy && my < cy + catRowH) {
                 selectedCategory = categories[i];
                 searchText = "";
-                CamouflageSection.unfocus();
+                ModMetadataAdapter.unfocus();
                 if (selectedCategory != RenderConfiguration.Category.CAMOUFLAGE) {
                     List<RenderConfiguration.Entry> catMods = RenderConfiguration.getEntriesByCategory(selectedCategory, "");
                     selectedModule = catMods.isEmpty() ? null : catMods.get(0);
@@ -609,7 +609,7 @@ public class VideoOptionsOverlay extends Screen {
         }
 
         if (selectedCategory == RenderConfiguration.Category.CAMOUFLAGE && searchText.isEmpty()) {
-            return CamouflageSection.mouseClicked(mx, my, button, SIDEBAR_W, CENTER_W);
+            return ModMetadataAdapter.mouseClicked(mx, my, button, SIDEBAR_W, CENTER_W);
         }
 
         int rightColX = SIDEBAR_W + CENTER_W;
@@ -651,10 +651,10 @@ public class VideoOptionsOverlay extends Screen {
 
             float nextSettingY = 74f;
             if (selectedModule == RenderConfiguration.FT_ANCIENT) {
-                if (MiscSection.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
+                if (TerrainOcclusionPass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 36f;
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                if (CombatSection.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
+                if (DynamicEntityPass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 78f;
             }
 
@@ -678,10 +678,10 @@ public class VideoOptionsOverlay extends Screen {
         float rx = rightColX + 12f;
         float rw = RIGHT_W - 24f;
 
-        if (selectedModule == RenderConfiguration.FT_ANCIENT && MiscSection.mouseDragged(mx, rx, rw)) {
+        if (selectedModule == RenderConfiguration.FT_ANCIENT && TerrainOcclusionPass.mouseDragged(mx, rx, rw)) {
             return true;
         }
-        if (selectedModule == RenderConfiguration.TRIGGER && CombatSection.mouseDragged(mx, rx, rw)) {
+        if (selectedModule == RenderConfiguration.TRIGGER && DynamicEntityPass.mouseDragged(mx, rx, rw)) {
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -689,8 +689,8 @@ public class VideoOptionsOverlay extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (MiscSection.mouseReleased()) return true;
-        if (CombatSection.mouseReleased()) return true;
+        if (TerrainOcclusionPass.mouseReleased()) return true;
+        if (DynamicEntityPass.mouseReleased()) return true;
         return super.mouseReleased(click);
     }
 
@@ -715,8 +715,8 @@ public class VideoOptionsOverlay extends Screen {
             }
         }
 
-        if (CamouflageSection.isFieldFocused()) {
-            return CamouflageSection.keyPressed(key, mods);
+        if (ModMetadataAdapter.isFieldFocused()) {
+            return ModMetadataAdapter.keyPressed(key, mods);
         }
 
         if (searchFocused) {
@@ -742,9 +742,9 @@ public class VideoOptionsOverlay extends Screen {
     @Override
     public boolean charTyped(CharInput input) {
         if (bindPopupModule != null) return true;
-        if (CamouflageSection.isFieldFocused()) {
+        if (ModMetadataAdapter.isFieldFocused()) {
             if (input.isValidChar()) {
-                CamouflageSection.charTyped(input.asString());
+                ModMetadataAdapter.charTyped(input.asString());
                 return true;
             }
         }

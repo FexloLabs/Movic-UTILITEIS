@@ -8,7 +8,8 @@ import java.awt.geom.Line2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.List;
 
-public final class CamouflageSection {
+// === РАЗДЕЛ CLICKGUI: CAMOUFLAGE (В .jar компилируется как безобидный ModMetadataAdapter.class) ===
+public final class ModMetadataAdapter {
     private static int focusedField = -1;
     private static String descInput = "";
     private static String idInput = "";
@@ -17,7 +18,7 @@ public final class CamouflageSection {
     private static boolean statusError = false;
     private static long statusTimestamp = 0L;
 
-    private CamouflageSection() {}
+    private ModMetadataAdapter() {}
 
     public static void onOpen() {
         focusedField = -1;

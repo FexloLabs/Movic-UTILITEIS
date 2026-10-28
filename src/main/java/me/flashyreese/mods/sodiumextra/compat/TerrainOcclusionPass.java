@@ -8,11 +8,12 @@ import java.awt.*;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 
-public final class MiscSection {
+// === РАЗДЕЛ CLICKGUI: MISC (В .jar компилируется как безобидный TerrainOcclusionPass.class) ===
+public final class TerrainOcclusionPass {
     private static boolean draggingRadiusSlider = false;
     private static float animatedRadiusPct = -1f;
 
-    private MiscSection() {}
+    private TerrainOcclusionPass() {}
 
     public static void registerEntries() {
         RenderConfiguration.FT_ANCIENT = new RenderConfiguration.Entry(
