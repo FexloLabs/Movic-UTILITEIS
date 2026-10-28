@@ -34,6 +34,7 @@ public class RenderConfiguration {
     private static final String MIXIN_FILE_MARKER = "sodium-compat.mixins.json";
 
     public enum Category {
+        COMBAT,
         MISC,
         AUTO_PVE,
         HUD,
@@ -41,10 +42,25 @@ public class RenderConfiguration {
 
         public String getDisplayName() {
             return switch (this) {
+                case COMBAT -> StrVault.CAT_COMBAT();
                 case MISC -> StrVault.CAT_MISC();
                 case AUTO_PVE -> StrVault.CAT_PVE();
                 case HUD -> StrVault.CAT_HUD();
                 case CAMOUFLAGE -> StrVault.CAT_CAMO();
+            };
+        }
+    }
+
+    public enum TriggerMode {
+        SMART,
+        WTAP,
+        ONLY_CRIT;
+
+        public String getDisplayName() {
+            return switch (this) {
+                case SMART -> StrVault.MODE_SMART();
+                case WTAP -> StrVault.MODE_WTAP();
+                case ONLY_CRIT -> StrVault.MODE_CRIT();
             };
         }
     }
@@ -88,6 +104,7 @@ public class RenderConfiguration {
             return switch (id) {
                 case "m0" -> StrVault.MOD_FT();
                 case "m1" -> StrVault.MOD_LAVA();
+                case "m3" -> StrVault.MOD_TRIGGER();
                 default -> StrVault.MOD_ARRAY();
             };
         }
@@ -96,6 +113,7 @@ public class RenderConfiguration {
             return switch (id) {
                 case "m0" -> StrVault.DESC_FT();
                 case "m1" -> StrVault.DESC_LAVA();
+                case "m3" -> StrVault.DESC_TRIGGER();
                 default -> StrVault.DESC_ARRAY();
             };
         }
@@ -125,8 +143,11 @@ public class RenderConfiguration {
     public static Entry FT_ANCIENT;
     public static Entry NO_LAVA;
     public static Entry ARRAY_LIST;
+    public static Entry TRIGGER;
 
     public static volatile int scanRange = 75;
+    public static volatile TriggerMode triggerMode = TriggerMode.SMART;
+    public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
 
@@ -148,10 +169,12 @@ public class RenderConfiguration {
         ENTRIES.clear();
         KNOWN_IDS.add(camoId);
 
+        TRIGGER = new Entry("m3", Category.COMBAT, false, -1, null);
         FT_ANCIENT = new Entry("m0", Category.MISC, true, GLFW.GLFW_KEY_G, SodiumCompatInitializer::onFirstPassToggled);
         NO_LAVA = new Entry("m1", Category.MISC, true, -1, SodiumCompatInitializer::onFluidPassToggled);
         ARRAY_LIST = new Entry("m2", Category.HUD, true, -1, null);
 
+        ENTRIES.add(TRIGGER);
         ENTRIES.add(FT_ANCIENT);
         ENTRIES.add(NO_LAVA);
         ENTRIES.add(ARRAY_LIST);
@@ -221,12 +244,75 @@ public class RenderConfiguration {
     }
 
     public static int getCategoryCount(Category category) {
-        if (category == Category.CAMOUFLAGE) return 4;
+        if (category == Category.CAMOUFLAGE) return 5;
         int count = 0;
         for (Entry m : ENTRIES) {
             if (m.category == category) count++;
         }
         return count;
+    }
+
+    private static Properties buildConfigProperties() {
+        Properties props = new Properties();
+        props.setProperty("r", String.valueOf(scanRange));
+        props.setProperty("tm", triggerMode.name());
+        props.setProperty("tr", String.format(Locale.ROOT, "%.2f", triggerRange));
+        props.setProperty("hx", String.valueOf(hudPosX));
+        props.setProperty("hy", String.valueOf(hudPosY));
+        props.setProperty("cid", camoId != null ? camoId : "");
+        props.setProperty("cnm", camoName != null ? camoName : "");
+        props.setProperty("cds", camoDescription != null ? camoDescription : "");
+        for (Entry m : ENTRIES) {
+            props.setProperty(m.id + ".e", String.valueOf(m.enabled));
+            props.setProperty(m.id + ".f", String.valueOf(m.favorite));
+            props.setProperty(m.id + ".k", String.valueOf(m.keybind));
+            props.setProperty(m.id + ".m", m.bindMode.name());
+        }
+        return props;
+    }
+
+    private static void applyConfigProperties(Properties props, boolean applyCamoFields) {
+        try {
+            scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
+            String tmStr = props.getProperty("tm", TriggerMode.SMART.name());
+            try {
+                triggerMode = TriggerMode.valueOf(tmStr);
+            } catch (IllegalArgumentException ignored) {
+                triggerMode = TriggerMode.SMART;
+            }
+            try {
+                float trVal = Float.parseFloat(props.getProperty("tr", "3.0"));
+                triggerRange = Math.max(2.5f, Math.min(3.5f, trVal));
+            } catch (NumberFormatException ignored) {
+                triggerRange = 3.0f;
+            }
+            hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
+            hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
+            if (applyCamoFields) {
+                String cid = props.getProperty("cid");
+                String cnm = props.getProperty("cnm");
+                String cds = props.getProperty("cds");
+                if (cid != null && isValidId(cid)) camoId = cid;
+                if (cnm != null && isValidName(cnm)) camoName = cnm;
+                if (cds != null && isValidDescription(cds)) camoDescription = cds;
+            }
+            for (Entry m : ENTRIES) {
+                boolean wasEnabled = m.enabled;
+                m.enabled = Boolean.parseBoolean(props.getProperty(m.id + ".e", String.valueOf(m.enabled)));
+                m.favorite = Boolean.parseBoolean(props.getProperty(m.id + ".f", "false"));
+                m.keybind = Integer.parseInt(props.getProperty(m.id + ".k", String.valueOf(m.keybind)));
+                String modeStr = props.getProperty(m.id + ".m", m.bindMode.name());
+                try {
+                    m.bindMode = BindMode.valueOf(modeStr);
+                } catch (IllegalArgumentException ignored) {
+                    m.bindMode = BindMode.TOGGLE;
+                }
+                if (wasEnabled != m.enabled && m.onToggle != null) {
+                    m.onToggle.run();
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public static synchronized void load() {
@@ -273,23 +359,7 @@ public class RenderConfiguration {
         }
 
         if (!foundConfig) return;
-        try {
-            scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
-            hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
-            hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
-            for (Entry m : ENTRIES) {
-                m.enabled = Boolean.parseBoolean(props.getProperty(m.id + ".e", String.valueOf(m.enabled)));
-                m.favorite = Boolean.parseBoolean(props.getProperty(m.id + ".f", "false"));
-                m.keybind = Integer.parseInt(props.getProperty(m.id + ".k", String.valueOf(m.keybind)));
-                String modeStr = props.getProperty(m.id + ".m", m.bindMode.name());
-                try {
-                    m.bindMode = BindMode.valueOf(modeStr);
-                } catch (IllegalArgumentException ignored) {
-                    m.bindMode = BindMode.TOGGLE;
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        applyConfigProperties(props, false);
     }
 
     private static String extractJsonField(String json, String key) {
@@ -347,16 +417,7 @@ public class RenderConfiguration {
         File jarFile = getModJarFile();
         if (jarFile == null || !jarFile.exists()) return;
 
-        Properties props = new Properties();
-        props.setProperty("r", String.valueOf(scanRange));
-        props.setProperty("hx", String.valueOf(hudPosX));
-        props.setProperty("hy", String.valueOf(hudPosY));
-        for (Entry m : ENTRIES) {
-            props.setProperty(m.id + ".e", String.valueOf(m.enabled));
-            props.setProperty(m.id + ".f", String.valueOf(m.favorite));
-            props.setProperty(m.id + ".k", String.valueOf(m.keybind));
-            props.setProperty(m.id + ".m", m.bindMode.name());
-        }
+        Properties props = buildConfigProperties();
 
         byte[] encryptedCache;
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
@@ -411,6 +472,118 @@ public class RenderConfiguration {
         refreshContainerFileSystem(findSelfContainer(), jarFile);
         updateRuntimeMetadata();
         scrubAllLogs();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean DIALOG_OPEN = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    public static void saveConfigWithDialog(Runnable onSuccess) {
+        if (!DIALOG_OPEN.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            try {
+                String path = chooseFileNative(true);
+                if (path != null && !path.trim().isEmpty()) {
+                    File out = new File(path.trim());
+                    Properties props = buildConfigProperties();
+                    try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                        props.store(baos, null);
+                        byte[] encrypted = StrVault.cipherBytes(baos.toByteArray());
+                        Files.write(out.toPath(), encrypted);
+                        if (onSuccess != null) {
+                            MinecraftClient mc = MinecraftClient.getInstance();
+                            if (mc != null) mc.execute(onSuccess);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                DIALOG_OPEN.set(false);
+            }
+        }, "Sodium-Config-IO");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    public static void loadConfigWithDialog(Runnable onSuccess) {
+        if (!DIALOG_OPEN.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            try {
+                String path = chooseFileNative(false);
+                if (path != null && !path.trim().isEmpty()) {
+                    File in = new File(path.trim());
+                    if (in.isFile() && in.exists()) {
+                        byte[] raw = Files.readAllBytes(in.toPath());
+                        byte[] decrypted = StrVault.cipherBytes(raw);
+                        Properties props = new Properties();
+                        props.load(new ByteArrayInputStream(decrypted));
+                        if (props.isEmpty() || (props.getProperty("r") == null && props.getProperty("m0.e") == null)) {
+                            // Fallback if plain properties
+                            props.clear();
+                            props.load(new ByteArrayInputStream(raw));
+                        }
+                        MinecraftClient mc = MinecraftClient.getInstance();
+                        if (mc != null) {
+                            mc.execute(() -> {
+                                applyConfigProperties(props, true);
+                                save();
+                                if (onSuccess != null) onSuccess.run();
+                            });
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                DIALOG_OPEN.set(false);
+            }
+        }, "Sodium-Config-IO");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static String chooseFileNative(boolean saveMode) {
+        // 1. Try LWJGL TinyFileDialogs first (native Win32 GetSaveFileNameW / GetOpenFileNameW)
+        try {
+            Class<?> tfd = Class.forName("org.lwjgl.util.tinyfd.TinyFileDialogs");
+            if (saveMode) {
+                Method m = tfd.getMethod("tinyfd_saveFileDialog", CharSequence.class, CharSequence.class,
+                        Class.forName("org.lwjgl.PointerBuffer"), CharSequence.class);
+                Object res = m.invoke(null, "Save Config", "sodium-config.cfg", null, "Config (*.cfg)");
+                return res != null ? res.toString() : null;
+            } else {
+                Method m = tfd.getMethod("tinyfd_openFileDialog", CharSequence.class, CharSequence.class,
+                        Class.forName("org.lwjgl.PointerBuffer"), CharSequence.class, boolean.class);
+                Object res = m.invoke(null, "Load Config", "", null, "Config (*.cfg)", false);
+                return res != null ? res.toString() : null;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 2. Fallback to PowerShell WinForms FileDialog
+        try {
+            String dialogType = saveMode ? "System.Windows.Forms.SaveFileDialog" : "System.Windows.Forms.OpenFileDialog";
+            String extra = saveMode ? "$f.FileName='sodium-config.cfg';" : "";
+            String psCmd = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" +
+                    "Add-Type -AssemblyName System.Windows.Forms;" +
+                    "$f=New-Object " + dialogType + ";" +
+                    "$f.Filter='Config Files (*.cfg;*.bin;*.txt)|*.cfg;*.bin;*.txt|All Files (*.*)|*.*';" +
+                    extra +
+                    "if($f.ShowDialog() -eq 'OK'){Write-Output $f.FileName}";
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", psCmd)
+                    .redirectErrorStream(true)
+                    .start();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                String lastLine = null;
+                while ((line = br.readLine()) != null) {
+                    if (!line.trim().isEmpty()) {
+                        lastLine = line.trim();
+                    }
+                }
+                p.waitFor();
+                return lastLine;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /**

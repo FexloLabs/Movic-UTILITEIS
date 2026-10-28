@@ -160,4 +160,47 @@ public final class StrVault {
     // "Saved to fabric.mod.json!"
     private static final int[] _SAVED_OK = {53045,12020,3318,27354,18638,42745,33952,58028,49374,16011,7289,31349,22640,46680,37967,62069,53307,52778,11284,2625,27120,18426,42475,33757,57743};
     public static String SAVED_OK() { return d(_SAVED_OK, 1137); }
+
+    // "Combat" (Вкладка Combat)
+    private static final int[] _CAT_COMBAT = {49852,9059,372,26436,17746,43828};
+    public static String CAT_COMBAT() { return d(_CAT_COMBAT, 1174); }
+    // "Trigger" (Функция Trigger)
+    private static final int[] _MOD_TRIGGER = {50720,10229,1531,25546,16863,44974,36276};
+    public static String MOD_TRIGGER() { return d(_MOD_TRIGGER, 1211); }
+    // Описание Trigger
+    private static final int[] _DESC_TRIGGER = {50572,9291,1631,24699,17004,44051,36363,59393,51766,13351,5855,28880,21200,48314,40678,63620,55945,50319,9912,175,25410,19714,44891,35193,60279,54545,14086,4376,29561,23843,49113,39296,64462,58860,51172,8583,914,28090,20414,43425,34887,59910,54372,13941,4221,29202,23623,48675,38960,64047,58569,50896,8369,737,27901,20113,43153,35493,62703,55020,12654,4990,32118,24432,47405,39709,34052,59193,49443,9181,3475,28552,18932,44008,38295,63452,53640,13236,7603,31833,24158,47174,39550,33893,58885,49218,8717,3105,28213,18647,43728,38111,63159};
+    public static String DESC_TRIGGER() { return d(_DESC_TRIGGER, 1248); }
+    // "Mode:"
+    private static final int[] _MODE_LBL = {47367,22742,31432,7414,16060};
+    public static String MODE_LBL() { return d(_MODE_LBL, 1285); }
+    // "Smart"
+    private static final int[] _MODE_SMART = {48272,23901,32580,6504,15227};
+    public static String MODE_SMART() { return d(_MODE_SMART, 1322); }
+    // "WTap"
+    private static final int[] _MODE_WTAP = {45071,20991,29663,5617};
+    public static String MODE_WTAP() { return d(_MODE_WTAP, 1359); }
+    // "Only Crit"
+    private static final int[] _MODE_CRIT = {47006,22092,29787,4721,12349,56877,64529,39453,47165};
+    public static String MODE_CRIT() { return d(_MODE_CRIT, 1396); }
+    // "Distance:"
+    private static final int[] _DIST_LBL = {43882,19124,26811,3715,11395,49919,57599,34542,42124};
+    public static String DIST_LBL() { return d(_DIST_LBL, 1433); }
+    // "Config Manager"
+    private static final int[] _CFG_TITLE = {44772,20283,27951,2840,10498,51071,58677,33615,41310,24386,32184,7089,14758,55170};
+    public static String CFG_TITLE() { return d(_CFG_TITLE, 1470); }
+    // "Export or import your current module settings and keybinds to any file on disk."
+    private static final int[] _CFG_DESC = {41593,17335,25002,1930,9602,52215,59822,36854,44502,21399,28971,5920,13608,56068,63748,40821,48428,41830,16709,26432,1202,10995,51389,61084,35974,45813,20727,30451,5340,15003,55339,65086,39992,33306,40982,18016,25648,2640,10315,52813,61360,36286,45964,20874,30603,5547,15351,55759,65480,40351,33569,41264,18201,25873,2839,10599,53104,60756,37650,45385,22183,29947,6791,14495,56965,64687,58108,32972,42716,17446,27246,2102,11786,52311,62054,36964,46699,21568,31256};
+    public static String CFG_DESC() { return d(_CFG_DESC, 1507); }
+    // "Save Config..."
+    private static final int[] _SAVE_CFG_BTN = {41446,16423,25125,1033,9817,51273,60008,35966,44619,20567,29356,5354,14079,55500};
+    public static String SAVE_CFG_BTN() { return d(_SAVE_CFG_BTN, 1544); }
+    // "Load Config..."
+    private static final int[] _LOAD_CFG_BTN = {42366,17582,26293,143,8926,52430,61167,35065,43724,21712,30251,4205,12920,56395};
+    public static String LOAD_CFG_BTN() { return d(_LOAD_CFG_BTN, 1581); }
+    // "Config saved successfully!"
+    private static final int[] _CFG_SAVED = {39112,30999,23299,15668,7982,61779,54041,46429,38770,26998,19344,11678,4047,57775,50100,42453,34776,39373,31726,24049,15889,4113,61957,54322,46650,34833};
+    public static String CFG_SAVED() { return d(_CFG_SAVED, 1618); }
+    // "Config loaded successfully!"
+    private static final int[] _CFG_LOADED = {40003,32156,24456,14783,7077,62936,55186,45513,37879,28138,20250,10516,2816,58743,51001,41288,33619,40256,32627,22906,14991,5257,63127,53433,45732,36034,28303};
+    public static String CFG_LOADED() { return d(_CFG_LOADED, 1655); }
 }

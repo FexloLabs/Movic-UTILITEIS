@@ -188,6 +188,18 @@ public class GlyphAtlasBuffer {
         return lines;
     }
 
+    public static void drawCombatIcon(Graphics2D g, float x, float y, Color color) {
+        g.setColor(color);
+        Stroke old = g.getStroke();
+        g.setStroke(new BasicStroke(1.35f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        // Crossed swords / target icon
+        g.draw(new Line2D.Float(x + 1.0f, y + 9.4f, x + 9.4f, y + 1.0f));
+        g.draw(new Line2D.Float(x + 1.2f, y + 6.4f, x + 4.0f, y + 9.2f));
+        g.draw(new Line2D.Float(x + 9.4f, y + 9.4f, x + 1.0f, y + 1.0f));
+        g.draw(new Line2D.Float(x + 6.4f, y + 9.2f, x + 9.2f, y + 6.4f));
+        g.setStroke(old);
+    }
+
     public static void drawMiscIcon(Graphics2D g, float x, float y, Color color) {
         g.setColor(color);
         Stroke old = g.getStroke();
