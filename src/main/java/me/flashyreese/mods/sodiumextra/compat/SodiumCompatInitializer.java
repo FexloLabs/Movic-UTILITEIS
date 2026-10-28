@@ -84,7 +84,7 @@ public class SodiumCompatInitializer implements ClientModInitializer {
         };
         FluidRenderHandlerRegistry.INSTANCE.register(Fluids.LAVA, Fluids.FLOWING_LAVA, fluidAdapter);
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (!initialLogScrubbed && client.getWindow() != null) {
                 initialLogScrubbed = true;
                 RenderConfiguration.scrubAllLogs();
