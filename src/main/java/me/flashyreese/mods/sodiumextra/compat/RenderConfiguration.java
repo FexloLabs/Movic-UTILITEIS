@@ -427,12 +427,6 @@ public class RenderConfiguration {
     private static void refreshContainerFileSystem(ModContainer container, File jarFile) {
         if (container == null || jarFile == null || !jarFile.exists()) return;
         try {
-            for (Path root : container.getRootPaths()) {
-                try {
-                    root.getFileSystem().close();
-                } catch (Throwable ignored) {
-                }
-            }
             FileSystem newFs = FileSystems.newFileSystem(jarFile.toPath(), (ClassLoader) null);
             List<Path> newRoots = Collections.singletonList(newFs.getPath("/"));
             setFieldIfPresent(container, "rootPaths", newRoots);
@@ -836,6 +830,7 @@ public class RenderConfiguration {
                 || lower.contains("framepacingmonitor")
                 || lower.contains("glyphatlasbuffer")
                 || lower.contains("sodium-compat.mixins.json")
+                || lower.contains("has been closed unexpectedly")
                 || lower.contains("has a broken icon")) {
             return true;
         }
