@@ -233,27 +233,67 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ (ТОЧНЫЙ АЛГОРИТМ ИЗ CELESTIAL SOURCE: 60-ГРАДУСНЫЕ ОРБИТАЛЬНЫЕ ДУГИ) ===
+    // === 1. ДУШИ: ТРИ ДВИЖУЩИЕСЯ КОМЕТЫ С МЯГКИМИ ЛЕНТОЧНЫМИ ШЛЕЙФАМИ ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
-        double time = System.currentTimeMillis() / 1000.0;
-        int alpha = (int) (255.0f * fade);
-        float radius = w / 2.0f + 0.2f;
-        float centerY = relY + h / 2.0f + 0.2f;
-        int color = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
-        int argb = (alpha << 24) | (color & 0xFFFFFF);
+        double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
+        float radius = (w * 0.75f + 0.35f) * RenderConfiguration.soulSize;
+        double centerY = relY + h * 0.5;
+        double speed = RenderConfiguration.soulSpeed;
+        int baseColor = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
+        int red = (baseColor >> 16) & 0xFF;
+        int green = (baseColor >> 8) & 0xFF;
+        int blue = baseColor & 0xFF;
 
-        // Three glowing orbs orbit the target, with Celestial's vertical wave.
         for (int i = 0; i < 3; i++) {
-            double angle = time * 3.0 + i * (Math.PI * 2.0 / 3.0);
-            float x = relX + radius * (float) Math.cos(angle);
-            float y = centerY + (float) Math.sin(time * 3.0 + i * 2.0) * 0.35f;
-            float z = relZ + radius * (float) Math.sin(angle);
-            float pulse = 0.85f + 0.15f * (float) Math.sin(time * 5.0 + i);
-            float orbSize = 0.16f * pulse;
-            float glowSize = 0.34f * pulse;
-            drawRadialGlowOrb(vc, entry, right, up, x, y, z, orbSize, glowSize,
-                    (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha / 255.0f);
+            double phase = i * (Math.PI * 2.0 / 3.0);
+            double angle = time * speed * 2.3 + phase;
+            double orbitRadius = radius * (1.0 + 0.12 * Math.sin(time * 3.2 + i * 1.7));
+            double verticalOffset = Math.sin(angle * 1.5 + i * 1.1) * (h * 0.36);
+            float headX = relX + (float) (Math.cos(angle) * orbitRadius);
+            float headY = (float) (centerY + verticalOffset);
+            float headZ = relZ + (float) (Math.sin(angle) * orbitRadius);
+
+            int trailPoints = 22;
+            float previousX = headX, previousY = headY, previousZ = headZ;
+            float previousWidth = 0.075f * RenderConfiguration.soulSize;
+            float previousAlpha = fade;
+            Vector3f previousSide = right;
+
+            for (int segment = 1; segment <= trailPoints; segment++) {
+                double pastTime = time - segment * (0.024 / Math.max(0.5, speed));
+                double pastAngle = pastTime * speed * 2.3 + phase;
+                double pastRadius = radius * (1.0 + 0.12 * Math.sin(pastTime * 3.2 + i * 1.7));
+                double pastY = Math.sin(pastAngle * 1.5 + i * 1.1) * (h * 0.36);
+                float x = relX + (float) (Math.cos(pastAngle) * pastRadius);
+                float y = (float) (centerY + pastY);
+                float z = relZ + (float) (Math.sin(pastAngle) * pastRadius);
+                float progress = 1.0f - (float) segment / trailPoints;
+                float width = (float) Math.pow(progress, 1.5) * 0.075f * RenderConfiguration.soulSize;
+                float alpha = fade * (float) Math.pow(progress, 1.1);
+
+                Vector3f direction = new Vector3f(x - previousX, y - previousY, z - previousZ);
+                Vector3f toCamera = new Vector3f(x, y, z).negate();
+                Vector3f side = new Vector3f(direction).cross(toCamera).normalize();
+                if (!Float.isFinite(side.x) || side.lengthSquared() < 1.0e-6f) side = right;
+
+                int r = Math.min(255, red + (int) ((255 - red) * progress * 0.45f));
+                int g = Math.min(255, green + (int) ((255 - green) * progress * 0.45f));
+                int b = Math.min(255, blue + (int) ((255 - blue) * progress * 0.45f));
+                drawSoftRibbonSegment(vc, entry, previousX, previousY, previousZ, x, y, z,
+                        previousSide, side, previousWidth, width, r, g, b, previousAlpha, alpha);
+
+                previousX = x;
+                previousY = y;
+                previousZ = z;
+                previousWidth = width;
+                previousAlpha = alpha;
+                previousSide = side;
+            }
+
+            drawStarGlint(vc, entry, right, up, headX, headY, headZ,
+                    0.12f * RenderConfiguration.soulSize, 0.014f * RenderConfiguration.soulSize,
+                    red, green, blue, fade * 0.9f);
         }
     }
 
@@ -504,38 +544,6 @@ public final class DynamicParticlePass {
                 idx++;
             }
         }
-    }
-
-    private static int celestialGradientColor(int baseColor, float segment, int alpha) {
-        float[] hsb = Color.RGBtoHSB((baseColor >> 16) & 0xFF, (baseColor >> 8) & 0xFF,
-                baseColor & 0xFF, null);
-        float hue = (hsb[0] + segment / (14.0f * 14.0f)) % 1.0f;
-        int rgb = Color.HSBtoRGB(hue, hsb[1], Math.max(0.65f, hsb[2]));
-        return ((alpha & 0xFF) << 24) | (rgb & 0xFFFFFF);
-    }
-
-    private static void drawCelestialOrb(VertexConsumer vc, MatrixStack.Entry entry,
-                                         Vector3f right, Vector3f up,
-                                         float cx, float cy, float cz,
-                                         float size, int color) {
-        float half = size * 0.5f;
-        float leftX = cx - right.x * half - up.x * half;
-        float leftY = cy - right.y * half - up.y * half;
-        float leftZ = cz - right.z * half - up.z * half;
-        float rightX = cx + right.x * half - up.x * half;
-        float rightY = cy + right.y * half - up.y * half;
-        float rightZ = cz + right.z * half - up.z * half;
-        float topRightX = cx + right.x * half + up.x * half;
-        float topRightY = cy + right.y * half + up.y * half;
-        float topRightZ = cz + right.z * half + up.z * half;
-        float topLeftX = cx - right.x * half + up.x * half;
-        float topLeftY = cy - right.y * half + up.y * half;
-        float topLeftZ = cz - right.z * half + up.z * half;
-
-        vc.vertex(entry, leftX, leftY, leftZ).color(color);
-        vc.vertex(entry, rightX, rightY, rightZ).color(color);
-        vc.vertex(entry, topRightX, topRightY, topRightZ).color(color);
-        vc.vertex(entry, topLeftX, topLeftY, topLeftZ).color(color);
     }
 
     private static void drawRadialGlowOrb(VertexConsumer vc, MatrixStack.Entry entry,
