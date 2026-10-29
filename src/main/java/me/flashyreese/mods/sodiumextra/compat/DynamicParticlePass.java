@@ -78,6 +78,7 @@ public final class DynamicParticlePass {
         RenderConfiguration.TARGET_ESP = new RenderConfiguration.Entry(
                 "m4", RenderConfiguration.Category.VISUALS, false, -1, null);
         RenderConfiguration.ENTRIES.add(RenderConfiguration.TARGET_ESP);
+        initDynamicLighting();
     }
 
     public static void onAttack(Entity target) {
@@ -114,14 +115,55 @@ public final class DynamicParticlePass {
         }
     }
 
+    private static boolean dynamicLightRegistered = false;
+
+    private static void initDynamicLighting() {
+        if (dynamicLightRegistered) return;
+        dynamicLightRegistered = true;
+        try {
+            Class<?> handlersClass = Class.forName("dev.lambdaurora.lambdynlights.api.DynamicLightHandlers");
+            Class<?> handlerInterface = Class.forName("dev.lambdaurora.lambdynlights.api.DynamicLightHandler");
+            java.lang.reflect.Method registerMethod = handlersClass.getMethod("registerDynamicLightHandler", net.minecraft.entity.EntityType.class, handlerInterface);
+
+            Object handler = java.lang.reflect.Proxy.newProxyInstance(
+                handlersClass.getClassLoader(),
+                new Class<?>[]{handlerInterface},
+                (proxy, method, args) -> {
+                    if ("getLuminance".equals(method.getName())) {
+                        Object entity = args[0];
+                        if (entity == lastTarget && lastTarget != null && renderAlpha > 0.05f) {
+                            return 15; // Максимальная яркость динамического освещения цели и души
+                        }
+                        return 0;
+                    }
+                    if ("isWaterSensitive".equals(method.getName())) {
+                        return false;
+                    }
+                    return null;
+                }
+            );
+
+            for (java.lang.reflect.Field f : net.minecraft.entity.EntityType.class.getFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && net.minecraft.entity.EntityType.class.isAssignableFrom(f.getType())) {
+                    try {
+                        Object et = f.get(null);
+                        if (et instanceof net.minecraft.entity.EntityType) {
+                            registerMethod.invoke(null, et, handler);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private static RenderLayer getLayer() {
         if (particleLayer == null) {
             RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
                     .withLocation(Identifier.of("sodium", "pipeline/dynamic_particle_esp"))
                     .withCull(false)
-                    .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-                    .withDepthWrite(false)
-                    .withBlend(BlendFunction.ADDITIVE)
+                    .withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+                    .withDepthWrite(true)
+                    .withBlend(BlendFunction.TRANSLUCENT)
                     .build();
             particleLayer = RenderLayer.of("sodium_particle_esp", RenderSetup.builder(pipeline).build());
         }
@@ -233,7 +275,7 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ: ЕДИНЫЙ ОБЪЕКТ — КАПЛЯ РУПЕРТА С ПЛАВНО СУЖАЮЩИМСЯ ХВОСТОМ ОДНОГО ЦВЕТА ===
+    // === 1. ДУШИ: ЕДИНЫЙ ОБЪЕМНЫЙ 3D ОБЪЕКТ — КАПЛЯ РУПЕРТА С ПЛАВНО СУЖАЮЩИМСЯ ХВОСТОМ, 3D ОСВЕЩЕНИЕМ И 100% НЕПРОЗРАЧНОСТЬЮ ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
@@ -245,69 +287,168 @@ public final class DynamicParticlePass {
 
         // Строго один чистый цвет (никаких белых ядер и посторонних оттенков)
         int baseColor = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
-        int red = (baseColor >> 16) & 0xFF;
-        int green = (baseColor >> 8) & 0xFF;
-        int blue = baseColor & 0xFF;
+        int baseR = (baseColor >> 16) & 0xFF;
+        int baseG = (baseColor >> 8) & 0xFF;
+        int baseB = baseColor & 0xFF;
 
-        int totalSegments = 50; // Высокая точность и шелковистая гладкость контура капли
-        float maxBulbWidth = 0.16f * scale; // Максимальная ширина округлой головки капли
-        int headCapSegments = 5; // Сегменты, образующие идеальную округлую верхушку капли
+        int totalSegments = 36; // 36 сегментов вдоль хребта капли для идеальной гладкости изгиба
+        int radialFacets = 8;   // 8 граней по окружности для полноценного 3D объёма
+        float maxBulbRadius = 0.15f * scale; // Радиус округлой головки капли
+        int headCapSegments = 5; // Первые 5 сегментов формируют полусферу головки
+
+        // Направление основного источника освещения (сверху-сбоку)
+        float lx = 0.35f, ly = 0.90f, lz = 0.25f;
+        float lLen = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
+        lx /= lLen; ly /= lLen; lz /= lLen;
 
         for (int i = 0; i < count; i++) {
             double phase = i * (Math.PI * 2.0 / count);
-            double stepDt = 0.016 / Math.max(0.5, speed);
+            double stepDt = 0.018 / Math.max(0.5, speed);
 
-            float prevX = 0, prevY = 0, prevZ = 0;
-            float prevW = 0, prevAlpha = 0;
-            Vector3f prevSide = right;
+            // 1. Вычисляем осевые точки хребта капли
+            float[] spineX = new float[totalSegments + 1];
+            float[] spineY = new float[totalSegments + 1];
+            float[] spineZ = new float[totalSegments + 1];
+            float[] spineR = new float[totalSegments + 1];
 
             for (int k = 0; k <= totalSegments; k++) {
-                // Время вдоль орбиты: k=0 впереди на макушке капли, k=headCapSegments на экваторе, k>headCapSegments в хвосте
                 double t_k = time - (k - headCapSegments) * stepDt;
                 double angle_k = t_k * speed * 2.4 + phase;
                 double orbitR_k = radius * (1.0 + 0.08 * Math.sin(t_k * 3.0 + i * 2.1));
                 double vertOff_k = Math.sin(angle_k * 1.5 + i * 1.2) * (h * 0.35);
 
-                float curX = relX + (float) (Math.cos(angle_k) * orbitR_k);
-                float curY = (float) (centerY + vertOff_k);
-                float curZ = relZ + (float) (Math.sin(angle_k) * orbitR_k);
-
-                float curW;
-                float curAlpha;
+                spineX[k] = relX + (float) (Math.cos(angle_k) * orbitR_k);
+                spineY[k] = (float) (centerY + vertOff_k);
+                spineZ[k] = relZ + (float) (Math.sin(angle_k) * orbitR_k);
 
                 if (k <= headCapSegments) {
-                    // Округлая сферическая верхушка капли Руперта (полуокружность y = sqrt(1 - (1-u)^2)):
-                    // при k = 0: ширина 0 (гладкий сомкнутый носик)
-                    // при k = headCapSegments: полная ширина головки (экватор капли)
+                    // Округлая полусфера головки капли Руперта
                     float u = (float) k / (float) headCapSegments;
                     float circleShape = (float) Math.sqrt(Math.max(0.0f, 1.0f - (1.0f - u) * (1.0f - u)));
-                    curW = maxBulbWidth * circleShape;
-                    curAlpha = fade * (0.6f + 0.38f * circleShape);
+                    spineR[k] = maxBulbRadius * circleShape;
                 } else {
-                    // Хвост капли Руперта: монотонное, абсолютно плавное и постепенное сужение до 0
-                    float p = (float) (k - headCapSegments) / (float) (totalSegments - headCapSegments); // 0.0 -> 1.0
-                    curW = maxBulbWidth * (float) Math.pow(1.0f - p, 1.45);
-                    curAlpha = fade * (float) Math.pow(1.0f - p, 0.95);
+                    // Хвост капли: монотонное, абсолютно плавное и непрерывное сужение до 0
+                    float p = (float) (k - headCapSegments) / (float) (totalSegments - headCapSegments);
+                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.40);
                 }
+            }
 
-                Vector3f side = right;
-                if (k > 0) {
-                    Vector3f direction = new Vector3f(curX - prevX, curY - prevY, curZ - prevZ);
-                    Vector3f toCamera = new Vector3f(curX, curY, curZ).negate();
-                    side = new Vector3f(direction).cross(toCamera).normalize();
-                    if (!Float.isFinite(side.x) || side.lengthSquared() < 1.0e-6f) side = prevSide;
+            // 2. Строим 3D кольца вершин с локальным ортонормированным базисом
+            float[][] ringX = new float[totalSegments + 1][radialFacets];
+            float[][] ringY = new float[totalSegments + 1][radialFacets];
+            float[][] ringZ = new float[totalSegments + 1][radialFacets];
+            int[][] ringCol = new int[totalSegments + 1][radialFacets];
 
-                    // Рисуем единый непрерывный объект одного цвета:
-                    drawSoftRibbonSegment(vc, entry, prevX, prevY, prevZ, curX, curY, curZ,
-                            prevSide, side, prevW, curW, red, green, blue, prevAlpha, curAlpha);
+            for (int k = 0; k <= totalSegments; k++) {
+                // Касательный вектор к кривой (направление движения)
+                float tx, ty, tz;
+                if (k == 0) {
+                    tx = spineX[0] - spineX[1];
+                    ty = spineY[0] - spineY[1];
+                    tz = spineZ[0] - spineZ[1];
+                } else if (k == totalSegments) {
+                    tx = spineX[totalSegments - 1] - spineX[totalSegments];
+                    ty = spineY[totalSegments - 1] - spineY[totalSegments];
+                    tz = spineZ[totalSegments - 1] - spineZ[totalSegments];
+                } else {
+                    tx = spineX[k - 1] - spineX[k + 1];
+                    ty = spineY[k - 1] - spineY[k + 1];
+                    tz = spineZ[k - 1] - spineZ[k + 1];
                 }
+                float tLen = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
+                if (tLen < 1.0e-5f) { tx = 1f; ty = 0f; tz = 0f; } else { tx /= tLen; ty /= tLen; tz /= tLen; }
 
-                prevX = curX;
-                prevY = curY;
-                prevZ = curZ;
-                prevW = curW;
-                prevAlpha = curAlpha;
-                prevSide = side;
+                // Базисные векторы u и v, перпендикулярные касательной t
+                float refX = 0f, refY = 1f, refZ = 0f;
+                if (Math.abs(ty) > 0.95f) { refX = 1f; refY = 0f; refZ = 0f; }
+                float ux = ty * refZ - tz * refY;
+                float uy = tz * refX - tx * refZ;
+                float uz = tx * refY - ty * refX;
+                float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+                if (uLen < 1.0e-5f) { ux = 1f; uy = 0f; uz = 0f; } else { ux /= uLen; uy /= uLen; uz /= uLen; }
+
+                float vx = ty * uz - tz * uy;
+                float vy = tz * ux - tx * uz;
+                float vz = tx * uy - ty * ux;
+
+                float r_k = spineR[k];
+                // Полная непрозрачность (alpha = 255): сквозь каплю нельзя ничего увидеть!
+                int alphaVal = (int) Math.min(255, 255 * fade);
+
+                for (int m = 0; m < radialFacets; m++) {
+                    double angle = m * (Math.PI * 2.0 / radialFacets);
+                    float cosA = (float) Math.cos(angle);
+                    float sinA = (float) Math.sin(angle);
+
+                    // Нормаль в данной точке 3D поверхности
+                    float nx = ux * cosA + vx * sinA;
+                    float ny = uy * cosA + vy * sinA;
+                    float nz = uz * cosA + vz * sinA;
+
+                    ringX[k][m] = spineX[k] + nx * r_k;
+                    ringY[k][m] = spineY[k] + ny * r_k;
+                    ringZ[k][m] = spineZ[k] + nz * r_k;
+
+                    // Расчёт 3D освещения: диффузный свет + глянцевый блик + затенение
+                    float diff = Math.max(0f, nx * lx + ny * ly + nz * lz);
+                    float ex = -ringX[k][m], ey = -ringY[k][m], ez = -ringZ[k][m];
+                    float eLen = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
+                    if (eLen > 1.0e-5f) { ex /= eLen; ey /= eLen; ez /= eLen; }
+
+                    float hx = lx + ex, hy = ly + ey, hz = lz + ez;
+                    float hLen = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
+                    float spec = 0f;
+                    if (hLen > 1.0e-5f) {
+                        hx /= hLen; hy /= hLen; hz /= hLen;
+                        float ndoth = Math.max(0f, nx * hx + ny * hy + nz * hz);
+                        spec = (float) Math.pow(ndoth, 14) * 0.40f;
+                    }
+
+                    float lightFactor = 0.55f + 0.45f * diff + spec;
+
+                    int cR = Math.min(255, (int) (baseR * lightFactor));
+                    int cG = Math.min(255, (int) (baseG * lightFactor));
+                    int cB = Math.min(255, (int) (baseB * lightFactor));
+
+                    ringCol[k][m] = (alphaVal << 24) | (cR << 16) | (cG << 8) | cB;
+                }
+            }
+
+            // 3. Рендерим квады между соседними кольцами (100% плотный непрозрачный 3D меш)
+            for (int k = 0; k < totalSegments; k++) {
+                int nextK = k + 1;
+                for (int m = 0; m < radialFacets; m++) {
+                    int nextM = (m + 1) % radialFacets;
+
+                    vc.vertex(entry, ringX[k][m], ringY[k][m], ringZ[k][m]).color(ringCol[k][m]);
+                    vc.vertex(entry, ringX[k][nextM], ringY[k][nextM], ringZ[k][nextM]).color(ringCol[k][nextM]);
+                    vc.vertex(entry, ringX[nextK][nextM], ringY[nextK][nextM], ringZ[nextK][nextM]).color(ringCol[nextK][nextM]);
+                    vc.vertex(entry, ringX[nextK][m], ringY[nextK][m], ringZ[nextK][m]).color(ringCol[nextK][m]);
+                }
+            }
+
+            // 4. Закрываем переднюю макушку капли (купол носовой полусферы)
+            float capTx = spineX[0] - spineX[1];
+            float capTy = spineY[0] - spineY[1];
+            float capTz = spineZ[0] - spineZ[1];
+            float capTLen = (float) Math.sqrt(capTx * capTx + capTy * capTy + capTz * capTz);
+            if (capTLen > 1.0e-5f) { capTx /= capTLen; capTy /= capTLen; capTz /= capTLen; }
+            float poleX = spineX[0] + capTx * (maxBulbRadius * 0.35f);
+            float poleY = spineY[0] + capTy * (maxBulbRadius * 0.35f);
+            float poleZ = spineZ[0] + capTz * (maxBulbRadius * 0.35f);
+            float poleDiff = Math.max(0f, capTx * lx + capTy * ly + capTz * lz);
+            float poleLight = 0.65f + 0.45f * poleDiff;
+            int poleR = Math.min(255, (int) (baseR * poleLight));
+            int poleG = Math.min(255, (int) (baseG * poleLight));
+            int poleB = Math.min(255, (int) (baseB * poleLight));
+            int poleCol = ((int) Math.min(255, 255 * fade) << 24) | (poleR << 16) | (poleG << 8) | poleB;
+
+            for (int m = 0; m < radialFacets; m++) {
+                int nextM = (m + 1) % radialFacets;
+                vc.vertex(entry, poleX, poleY, poleZ).color(poleCol);
+                vc.vertex(entry, ringX[0][m], ringY[0][m], ringZ[0][m]).color(ringCol[0][m]);
+                vc.vertex(entry, ringX[0][nextM], ringY[0][nextM], ringZ[0][nextM]).color(ringCol[0][nextM]);
+                vc.vertex(entry, poleX, poleY, poleZ).color(poleCol);
             }
         }
     }
@@ -622,13 +763,21 @@ public final class DynamicParticlePass {
                                               float alpha0, float alpha1) {
         if (alpha0 <= 0.002f && alpha1 <= 0.002f) return;
 
-        int aCenter0 = (int) (220 * alpha0);
-        int aCenter1 = (int) (220 * alpha1);
-        int colCenter0 = (aCenter0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
-        int colCenter1 = (aCenter1 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        // Полная непрозрачность (alpha = 255): сквозь каплю нельзя ничего увидеть!
+        int a0 = (int) Math.min(255, 255 * alpha0);
+        int a1 = (int) Math.min(255, 255 * alpha1);
 
-        int colEdge0 = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
-        int colEdge1 = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        // 3D объёмное освещение: центральный освещённый гребень капли (ярче) и плавно затенённые края
+        int rCenter0 = Math.min(255, (int) (r * 1.15f)), gCenter0 = Math.min(255, (int) (g * 1.15f)), bCenter0 = Math.min(255, (int) (b * 1.15f));
+        int rCenter1 = Math.min(255, (int) (r * 1.15f)), gCenter1 = Math.min(255, (int) (g * 1.15f)), bCenter1 = Math.min(255, (int) (b * 1.15f));
+
+        int rEdge0 = (int) (r * 0.65f), gEdge0 = (int) (g * 0.65f), bEdge0 = (int) (b * 0.65f);
+        int rEdge1 = (int) (r * 0.65f), gEdge1 = (int) (g * 0.65f), bEdge1 = (int) (b * 0.65f);
+
+        int colCenter0 = (a0 << 24) | (rCenter0 << 16) | (gCenter0 << 8) | bCenter0;
+        int colCenter1 = (a1 << 24) | (rCenter1 << 16) | (gCenter1 << 8) | bCenter1;
+        int colEdge0 = (a0 << 24) | (rEdge0 << 16) | (gEdge0 << 8) | bEdge0;
+        int colEdge1 = (a1 << 24) | (rEdge1 << 16) | (gEdge1 << 8) | bEdge1;
 
         float l0x = p0x - side0.x * w0, l0y = p0y - side0.y * w0, l0z = p0z - side0.z * w0;
         float r0x = p0x + side0.x * w0, r0y = p0y + side0.y * w0, r0z = p0z + side0.z * w0;
@@ -636,13 +785,13 @@ public final class DynamicParticlePass {
         float l1x = p1x - side1.x * w1, l1y = p1y - side1.y * w1, l1z = p1z - side1.z * w1;
         float r1x = p1x + side1.x * w1, r1y = p1y + side1.y * w1, r1z = p1z + side1.z * w1;
 
-        // Левое крыло (спадает от центра к левому краю до 0 альфы)
+        // Левое крыло (100% непрозрачное, затенённое к левому краю для объёма)
         vc.vertex(entry, l0x, l0y, l0z).color(colEdge0);
         vc.vertex(entry, p0x, p0y, p0z).color(colCenter0);
         vc.vertex(entry, p1x, p1y, p1z).color(colCenter1);
         vc.vertex(entry, l1x, l1y, l1z).color(colEdge1);
 
-        // Правое крыло (спадает от центра к правому краю до 0 альфы)
+        // Правое крыло (100% непрозрачное, затенённое к правому краю для объёма)
         vc.vertex(entry, p0x, p0y, p0z).color(colCenter0);
         vc.vertex(entry, r0x, r0y, r0z).color(colEdge0);
         vc.vertex(entry, r1x, r1y, r1z).color(colEdge1);
