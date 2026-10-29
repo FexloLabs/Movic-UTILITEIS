@@ -173,7 +173,7 @@ public class RenderConfiguration {
 
     public static volatile TargetEspMode targetEspMode = TargetEspMode.SOULS;
     public static volatile float soulSize = 1.0f;
-    public static volatile int soulCount = 3;
+    public static volatile int soulCount = 1;
     public static volatile float soulSpeed = 1.2f;
     public static volatile float sparkSize = 1.0f;
     public static volatile int sparkCount = 25;
@@ -373,7 +373,7 @@ public class RenderConfiguration {
                 soulSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.ss", "1.0"))));
             } catch (NumberFormatException ignored) {}
             try {
-                soulCount = Math.max(2, Math.min(6, Integer.parseInt(props.getProperty("tesp.sc", "3"))));
+                soulCount = Math.max(1, Math.min(6, Integer.parseInt(props.getProperty("tesp.sc", "1"))));
             } catch (NumberFormatException ignored) {}
             try {
                 soulSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.sp", "1.2"))));
