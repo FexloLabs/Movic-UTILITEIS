@@ -264,4 +264,16 @@ public final class StrVault {
     // "Скорость подъёма"
     private static final int[] _UP_SPEED_LBL = {27191,35807,43470,53135,60900,1000,8678,18431,25006,39842,47446,57171,64824,4880,12640,22299};
     public static String UP_SPEED_LBL() { return d(_UP_SPEED_LBL, 3009); }
+
+    // "Цвет"
+    private static final int[] _COLOR_LBL = {52733,11290,3592,26688};
+    public static String COLOR_LBL() { return d(_COLOR_LBL, 3010); }
+
+    // "Радуга"
+    private static final int[] _RAINBOW_LBL = {11452,52575,61262,35078,43875,17683};
+    public static String RAINBOW_LBL() { return d(_RAINBOW_LBL, 3011); }
+
+    // "Оттенок"
+    private static final int[] _HUE_LBL = {35935,28144,20453,10669,2992,58816,51145};
+    public static String HUE_LBL() { return d(_HUE_LBL, 3012); }
 }

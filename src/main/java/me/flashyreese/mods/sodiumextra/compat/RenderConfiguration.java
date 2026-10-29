@@ -7,6 +7,7 @@ import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.client.MinecraftClient;
 import org.lwjgl.glfw.GLFW;
 
+import java.awt.Color;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -180,6 +181,40 @@ public class RenderConfiguration {
     public static volatile float squareSize = 1.0f;
     public static volatile float squareSpeed = 1.5f;
 
+    public static volatile int soulColor = 0xA855F7;  // Neon Purple
+    public static volatile int sparkColor = 0xF59E0B; // Golden Amber
+    public static volatile int squareColor = 0x00E5FF; // Neon Cyan
+
+    public static int getTargetEspColor(TargetEspMode mode, double time) {
+        int col = switch (mode) {
+            case SOULS -> soulColor;
+            case SPARKS -> sparkColor;
+            case SQUARE -> squareColor;
+        };
+        if (col == -1) {
+            float hue = (float) ((time * 0.35) % 1.0);
+            return Color.HSBtoRGB(hue, 0.85f, 1.0f) & 0xFFFFFF;
+        }
+        return col & 0xFFFFFF;
+    }
+
+    public static int getRawTargetEspColor(TargetEspMode mode) {
+        return switch (mode) {
+            case SOULS -> soulColor;
+            case SPARKS -> sparkColor;
+            case SQUARE -> squareColor;
+        };
+    }
+
+    public static void setTargetEspColor(TargetEspMode mode, int color) {
+        switch (mode) {
+            case SOULS -> soulColor = color;
+            case SPARKS -> sparkColor = color;
+            case SQUARE -> squareColor = color;
+        }
+        save();
+    }
+
     public static String camoId = "sodiumdynamiclights";
     public static String camoName = "Sodium Dynamic Lights";
     public static String camoDescription = "Fork of LambDynLights to work with Sodium on Neoforge 1.21+";
@@ -297,6 +332,9 @@ public class RenderConfiguration {
         props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
         props.setProperty("tesp.qs", String.format(Locale.ROOT, "%.2f", squareSize));
         props.setProperty("tesp.qp", String.format(Locale.ROOT, "%.2f", squareSpeed));
+        props.setProperty("tesp.scol", String.valueOf(soulColor));
+        props.setProperty("tesp.pcol", String.valueOf(sparkColor));
+        props.setProperty("tesp.qcol", String.valueOf(squareColor));
 
         for (Entry m : ENTRIES) {
             props.setProperty(m.id + ".e", String.valueOf(m.enabled));
@@ -354,6 +392,15 @@ public class RenderConfiguration {
             } catch (NumberFormatException ignored) {}
             try {
                 squareSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.qp", "1.5"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                soulColor = Integer.parseInt(props.getProperty("tesp.scol", String.valueOf(0xA855F7)));
+            } catch (NumberFormatException ignored) {}
+            try {
+                sparkColor = Integer.parseInt(props.getProperty("tesp.pcol", String.valueOf(0xF59E0B)));
+            } catch (NumberFormatException ignored) {}
+            try {
+                squareColor = Integer.parseInt(props.getProperty("tesp.qcol", String.valueOf(0x00E5FF)));
             } catch (NumberFormatException ignored) {}
 
             if (applyCamoFields) {

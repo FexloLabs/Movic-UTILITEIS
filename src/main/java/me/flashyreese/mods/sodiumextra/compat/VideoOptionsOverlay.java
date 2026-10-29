@@ -724,8 +724,7 @@ public class VideoOptionsOverlay extends Screen {
                 nextSettingY += 78f;
             } else if (selectedModule == RenderConfiguration.TARGET_ESP) {
                 if (DynamicParticlePass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
-                int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SQUARE) ? 2 : 3;
-                nextSettingY += (42f + sliderCount * 36f);
+                nextSettingY = DynamicParticlePass.getSettingsHeight(nextSettingY);
             }
 
             float bindBtnY = nextSettingY + 12f;
