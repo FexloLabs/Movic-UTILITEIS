@@ -249,6 +249,10 @@ public final class StrVault {
     private static final int[] _MODE_SQUARE = {59896,2083,10804,19471,28270,32877,41490};
     public static String MODE_SQUARE() { return d(_MODE_SQUARE, 3005); }
 
+    // "Цилиндр"
+    private static final int[] _MODE_CYLINDER = {27184,35805,43467,53239,60903,925,8676};
+    public static String MODE_CYLINDER() { return d(_MODE_CYLINDER, 3009); }
+
     // "Размер"
     private static final int[] _SIZE_LBL = {18567,43364,35702,60738,53086,8536};
     public static String SIZE_LBL() { return d(_SIZE_LBL, 3006); }

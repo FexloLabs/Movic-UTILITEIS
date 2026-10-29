@@ -71,13 +71,15 @@ public class RenderConfiguration {
     public enum TargetEspMode {
         SOULS,
         SPARKS,
-        SQUARE;
+        SQUARE,
+        CYLINDER;
 
         public String getDisplayName() {
             return switch (this) {
                 case SOULS -> StrVault.MODE_SOULS();
                 case SPARKS -> StrVault.MODE_SPARKS();
                 case SQUARE -> StrVault.MODE_SQUARE();
+                case CYLINDER -> StrVault.MODE_CYLINDER();
             };
         }
     }
@@ -181,16 +183,20 @@ public class RenderConfiguration {
     public static volatile float sparkSpeed = 1.2f;
     public static volatile float squareSize = 1.0f;
     public static volatile float squareSpeed = 1.5f;
+    public static volatile float cylinderSize = 1.0f;
+    public static volatile float cylinderSpeed = 1.2f;
 
     public static volatile int soulColor = 0xA855F7;  // Neon Purple
     public static volatile int sparkColor = 0xF59E0B; // Golden Amber
     public static volatile int squareColor = 0x00E5FF; // Neon Cyan
+    public static volatile int cylinderColor = 0x6366F1; // Indigo / Purple
 
     public static int getTargetEspColor(TargetEspMode mode, double time) {
         int col = switch (mode) {
             case SOULS -> soulColor;
             case SPARKS -> sparkColor;
             case SQUARE -> squareColor;
+            case CYLINDER -> cylinderColor;
         };
         if (col == -1) {
             float hue = (float) ((time * 0.35) % 1.0);
@@ -204,6 +210,7 @@ public class RenderConfiguration {
             case SOULS -> soulColor;
             case SPARKS -> sparkColor;
             case SQUARE -> squareColor;
+            case CYLINDER -> cylinderColor;
         };
     }
 
@@ -212,6 +219,7 @@ public class RenderConfiguration {
             case SOULS -> soulColor = color;
             case SPARKS -> sparkColor = color;
             case SQUARE -> squareColor = color;
+            case CYLINDER -> cylinderColor = color;
         }
         save();
     }
@@ -334,9 +342,12 @@ public class RenderConfiguration {
         props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
         props.setProperty("tesp.qs", String.format(Locale.ROOT, "%.2f", squareSize));
         props.setProperty("tesp.qp", String.format(Locale.ROOT, "%.2f", squareSpeed));
+        props.setProperty("tesp.cs", String.format(Locale.ROOT, "%.2f", cylinderSize));
+        props.setProperty("tesp.cp", String.format(Locale.ROOT, "%.2f", cylinderSpeed));
         props.setProperty("tesp.scol", String.valueOf(soulColor));
         props.setProperty("tesp.pcol", String.valueOf(sparkColor));
         props.setProperty("tesp.qcol", String.valueOf(squareColor));
+        props.setProperty("tesp.ccol", String.valueOf(cylinderColor));
 
         for (Entry m : ENTRIES) {
             props.setProperty(m.id + ".e", String.valueOf(m.enabled));
@@ -399,6 +410,12 @@ public class RenderConfiguration {
                 squareSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.qp", "1.5"))));
             } catch (NumberFormatException ignored) {}
             try {
+                cylinderSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.cs", "1.0"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                cylinderSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.cp", "1.2"))));
+            } catch (NumberFormatException ignored) {}
+            try {
                 soulColor = Integer.parseInt(props.getProperty("tesp.scol", String.valueOf(0xA855F7)));
             } catch (NumberFormatException ignored) {}
             try {
@@ -406,6 +423,9 @@ public class RenderConfiguration {
             } catch (NumberFormatException ignored) {}
             try {
                 squareColor = Integer.parseInt(props.getProperty("tesp.qcol", String.valueOf(0x00E5FF)));
+            } catch (NumberFormatException ignored) {}
+            try {
+                cylinderColor = Integer.parseInt(props.getProperty("tesp.ccol", String.valueOf(0x6366F1)));
             } catch (NumberFormatException ignored) {}
 
             if (applyCamoFields) {

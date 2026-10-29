@@ -49,6 +49,8 @@ public final class DynamicParticlePass {
         SPARK_SPEED,
         SQUARE_SIZE,
         SQUARE_SPEED,
+        CYLINDER_SIZE,
+        CYLINDER_SPEED,
         COLOR_HUE
     }
 
@@ -73,6 +75,8 @@ public final class DynamicParticlePass {
     private static float animSparkSpeedPct = -1f;
     private static float animSquareSizePct = -1f;
     private static float animSquareSpeedPct = -1f;
+    private static float animCylinderSizePct = -1f;
+    private static float animCylinderSpeedPct = -1f;
 
     private DynamicParticlePass() {}
 
@@ -270,6 +274,8 @@ public final class DynamicParticlePass {
             renderSparks(vc, entry, right, up, relX, relY, relZ, w, h, fade);
         } else if (mode == RenderConfiguration.TargetEspMode.SQUARE) {
             renderSquare(vc, entry, right, up, relX, relY, relZ, w, h, fade);
+        } else if (mode == RenderConfiguration.TargetEspMode.CYLINDER) {
+            renderCylinder(vc, entry, right, up, relX, relY, relZ, w, h, fade);
         }
 
         if (consumers instanceof VertexConsumerProvider.Immediate imm) {
@@ -277,7 +283,7 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ: ШАРОВАЯ МОЛНИЯ — РАСКАЛЁННОЕ ЭЛЕКТРИЧЕСКОЕ ЯДРО, ПЛАЗМЕННЫЙ ХВОСТ, ЗИГЗАГИ МОЛНИЙ И ИСКРЫ ===
+    // === 1. ДУШИ: ИДЕАЛЬНЫЙ СВЕТЯЩИЙСЯ 3D ШАР С ДЛИННЫМ ВЫТЯНУТЫМ ХВОСТОМ, РАЗРЯДАМИ И ИСКРАМИ ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
@@ -292,10 +298,9 @@ public final class DynamicParticlePass {
         int baseG = (baseColor >> 8) & 0xFF;
         int baseB = baseColor & 0xFF;
 
-        int totalSegments = 20; // 20 сегментов для компактного, цельного, вытянутого каплевидного тела
-        int radialFacets = 8;
-        float maxBulbRadius = 0.16f * scale; // Толщина вытянутого тела молнии
-        int headCapSegments = 5;
+        float headRadius = 0.17f * scale; // Радиус идеального 3D шара
+        int tailSegments = 45; // 45 сегментов для длинного, грациозно вытянутого шлейфа
+        int radialFacets = 32; // 32 грани для идеально гладкой геометрии без полигональности
 
         // Вектор света
         float lx = 0.35f, ly = 0.90f, lz = 0.25f;
@@ -304,19 +309,15 @@ public final class DynamicParticlePass {
 
         for (int i = 0; i < count; i++) {
             double phase = i * (Math.PI * 2.0 / count);
-            // Компактный шаг времени, чтобы тело было ОДНИМ вытянутым объектом (длиной ~25 градусов)
-            double stepDt = 0.009 / Math.max(0.5, speed);
+            // Шаг времени для длинного вытянутого шлейфа (хвост охватывает 120-160 градусов орбиты!)
+            double stepDt = 0.024 / Math.max(0.5, speed);
 
-            // 1. Осевые точки единого вытянутого тела
-            float[] spineX = new float[totalSegments + 1];
-            float[] spineY = new float[totalSegments + 1];
-            float[] spineZ = new float[totalSegments + 1];
-            float[] spineR = new float[totalSegments + 1];
+            // 1. Осевые точки траектории движения (от идеального шара-головы к кончику хвоста)
+            float[] spineX = new float[tailSegments + 1];
+            float[] spineY = new float[tailSegments + 1];
+            float[] spineZ = new float[tailSegments + 1];
 
-            // Единая общая пульсация всего объекта (без разбиения на части)
-            float bodyPulse = (float) (1.0 + 0.06 * Math.sin(time * 26.0) + 0.03 * Math.sin(time * 57.0 + i * 2.7));
-
-            for (int k = 0; k <= totalSegments; k++) {
+            for (int k = 0; k <= tailSegments; k++) {
                 double t_k = time - k * stepDt;
                 double angle_k = t_k * speed * 2.4 + phase;
                 double orbitR_k = radius * (1.0 + 0.06 * Math.sin(t_k * 3.0 + i * 2.1));
@@ -325,120 +326,252 @@ public final class DynamicParticlePass {
                 spineX[k] = relX + (float) (Math.cos(angle_k) * orbitR_k);
                 spineY[k] = (float) (centerY + vertOff_k);
                 spineZ[k] = relZ + (float) (Math.sin(angle_k) * orbitR_k);
-
-                // Идеальная гладкая каплевидная форма БЕЗ промежуточных выпуклостей:
-                float u = (float) k / (float) totalSegments;
-                if (u <= 0.35f) {
-                    float s = u / 0.35f;
-                    float circleShape = (float) Math.sqrt(Math.max(0.0f, 1.0f - (1.0f - s) * (1.0f - s)));
-                    spineR[k] = maxBulbRadius * circleShape * bodyPulse;
-                } else {
-                    float p = (u - 0.35f) / 0.65f;
-                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.15) * bodyPulse;
-                }
             }
 
-            // 2. 3D кольца вершин с высокочастотной электрической вибрацией (sizzle)
-            float[][] ringX = new float[totalSegments + 1][radialFacets];
-            float[][] ringY = new float[totalSegments + 1][radialFacets];
-            float[][] ringZ = new float[totalSegments + 1][radialFacets];
-            int[][] ringCol = new int[totalSegments + 1][radialFacets];
+            // 2. ОТРИСОВКА ИДЕАЛЬНОГО 3D ШАРА НА ПЕРЕДНЕМ ПЛАНЕ (Голова души)
+            drawPerfectSphere(vc, entry, spineX[0], spineY[0], spineZ[0], headRadius,
+                    lx, ly, lz, baseR, baseG, baseB, fade);
 
-            for (int k = 0; k <= totalSegments; k++) {
-                float tx, ty, tz;
-                if (k == 0) {
-                    tx = spineX[0] - spineX[1]; ty = spineY[0] - spineY[1]; tz = spineZ[0] - spineZ[1];
-                } else if (k == totalSegments) {
-                    tx = spineX[totalSegments - 1] - spineX[totalSegments]; ty = spineY[totalSegments - 1] - spineY[totalSegments]; tz = spineZ[totalSegments - 1] - spineZ[totalSegments];
-                } else {
-                    tx = spineX[k - 1] - spineX[k + 1]; ty = spineY[k - 1] - spineY[k + 1]; tz = spineZ[k - 1] - spineZ[k + 1];
-                }
-                float tLen = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
-                if (tLen < 1.0e-5f) { tx = 1f; ty = 0f; tz = 0f; } else { tx /= tLen; ty /= tLen; tz /= tLen; }
+            // 3. ОТРИСОВКА ДЛИННОГО ВЫТЯНУТОГО ХВОСТА (Плавный монотонный 32-гранный шлейф)
+            drawElongatedTail(vc, entry, spineX, spineY, spineZ, tailSegments, radialFacets, headRadius,
+                    lx, ly, lz, baseR, baseG, baseB, fade);
 
-                float refX = 0f, refY = 1f, refZ = 0f;
-                if (Math.abs(ty) > 0.95f) { refX = 1f; refY = 0f; refZ = 0f; }
-                float ux = ty * refZ - tz * refY, uy = tz * refX - tx * refZ, uz = tx * refY - ty * refX;
-                float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
-                if (uLen < 1.0e-5f) { ux = 1f; uy = 0f; uz = 0f; } else { ux /= uLen; uy /= uLen; uz /= uLen; }
+            // 4. Зигзагообразные дуги молний вокруг шара и вдоль шлейфа
+            drawLightningDischarges(vc, entry, right, up, spineX, spineY, spineZ, headRadius, scale, time, i, fade, baseR, baseG, baseB);
 
-                float vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
-                int alphaVal = (int) Math.min(255, 255 * fade);
+            // 5. Рой электрических искр вокруг вытянутого тела (регулируется слайдером)
+            drawElectricSparks(vc, entry, right, up, spineX, spineY, spineZ, headRadius, scale, time, i, fade);
+        }
+    }
 
-                for (int m = 0; m < radialFacets; m++) {
-                    double angle = m * (Math.PI * 2.0 / radialFacets);
-                    float cosA = (float) Math.cos(angle);
-                    float sinA = (float) Math.sin(angle);
+    // === ИДЕАЛЬНЫЙ 3D ШАР: ГЕОМЕТРИЧЕСКИ ТОЧНАЯ UV-СФЕРА С ОСЛЕПИТЕЛЬНО ПЛАЗМЕННЫМ ЦЕНТРОМ ===
+    private static void drawPerfectSphere(VertexConsumer vc, MatrixStack.Entry entry,
+                                          float cx, float cy, float cz, float radius,
+                                          float lx, float ly, float lz,
+                                          int baseR, int baseG, int baseB, float fade) {
+        int latBands = 16;
+        int lonBands = 32;
 
-                    float nx = ux * cosA + vx * sinA;
-                    float ny = uy * cosA + vy * sinA;
-                    float nz = uz * cosA + vz * sinA;
+        float[][] sx = new float[latBands + 1][lonBands + 1];
+        float[][] sy = new float[latBands + 1][lonBands + 1];
+        float[][] sz = new float[latBands + 1][lonBands + 1];
+        int[][] sCol = new int[latBands + 1][lonBands + 1];
 
-                    // Однородное быстрое электрическое дрожание поверхности всего объекта (без разбиения на шарики)
-                    float bodySizzle = (float) (Math.sin(time * 38.0) * 0.035f + Math.sin(time * 67.0) * 0.02f);
-                    float r_km = Math.max(0.002f, spineR[k] * (1.0f + bodySizzle));
+        int alpha = (int) Math.min(255, 255 * fade);
 
-                    ringX[k][m] = spineX[k] + nx * r_km;
-                    ringY[k][m] = spineY[k] + ny * r_km;
-                    ringZ[k][m] = spineZ[k] + nz * r_km;
+        for (int lat = 0; lat <= latBands; lat++) {
+            double theta = lat * Math.PI / latBands; // 0 to PI
+            float sinTheta = (float) Math.sin(theta);
+            float cosTheta = (float) Math.cos(theta);
 
-                    // Ослепительно яркое свечение плазмы (шаровая молния излучает свой свет!):
-                    float diff = Math.max(0f, nx * lx + ny * ly + nz * lz);
-                    float ex = -ringX[k][m], ey = -ringY[k][m], ez = -ringZ[k][m];
-                    float eLen = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
-                    if (eLen > 1.0e-5f) { ex /= eLen; ey /= eLen; ez /= eLen; }
+            for (int lon = 0; lon <= lonBands; lon++) {
+                double phi = lon * 2.0 * Math.PI / lonBands; // 0 to 2PI
+                float sinPhi = (float) Math.sin(phi);
+                float cosPhi = (float) Math.cos(phi);
 
-                    float viewDot = Math.max(0f, nx * ex + ny * ey + nz * ez);
-                    float hotSpot = (float) Math.pow(viewDot, 1.8); // Раскалённый центр
-                    float rimGlow = (float) Math.pow(1.0f - viewDot, 2.2); // Яркая электрическая корона
+                float nx = cosPhi * sinTheta;
+                float ny = cosTheta;
+                float nz = sinPhi * sinTheta;
 
-                    // В центре — ослепительно белая плазма, по краям — насыщенный неон
-                    int cR = Math.min(255, (int) (baseR * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
-                    int cG = Math.min(255, (int) (baseG * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
-                    int cB = Math.min(255, (int) (baseB * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
+                sx[lat][lon] = cx + radius * nx;
+                sy[lat][lon] = cy + radius * ny;
+                sz[lat][lon] = cz + radius * nz;
 
-                    ringCol[k][m] = (alphaVal << 24) | (cR << 16) | (cG << 8) | cB;
-                }
+                // Точное освещение с бликом и короной
+                float diff = Math.max(0f, nx * lx + ny * ly + nz * lz);
+                float ex = -sx[lat][lon], ey = -sy[lat][lon], ez = -sz[lat][lon];
+                float eLen = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
+                if (eLen > 1.0e-5f) { ex /= eLen; ey /= eLen; ez /= eLen; }
+
+                float viewDot = Math.max(0f, nx * ex + ny * ey + nz * ez);
+                float hotSpot = (float) Math.pow(viewDot, 1.8);
+                float rimGlow = (float) Math.pow(1.0f - viewDot, 2.2);
+
+                int cR = Math.min(255, (int) (baseR * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.75f * hotSpot)));
+                int cG = Math.min(255, (int) (baseG * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.75f * hotSpot)));
+                int cB = Math.min(255, (int) (baseB * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.75f * hotSpot)));
+
+                sCol[lat][lon] = (alpha << 24) | (cR << 16) | (cG << 8) | cB;
             }
+        }
 
-            // 3. Рендерим квады тела шаровой молнии (100% плотный непрозрачный меш)
-            for (int k = 0; k < totalSegments; k++) {
-                int nextK = k + 1;
-                for (int m = 0; m < radialFacets; m++) {
-                    int nextM = (m + 1) % radialFacets;
-                    vc.vertex(entry, ringX[k][m], ringY[k][m], ringZ[k][m]).color(ringCol[k][m]);
-                    vc.vertex(entry, ringX[k][nextM], ringY[k][nextM], ringZ[k][nextM]).color(ringCol[k][nextM]);
-                    vc.vertex(entry, ringX[nextK][nextM], ringY[nextK][nextM], ringZ[nextK][nextM]).color(ringCol[nextK][nextM]);
-                    vc.vertex(entry, ringX[nextK][m], ringY[nextK][m], ringZ[nextK][m]).color(ringCol[nextK][m]);
-                }
+        // Квады внешней светящейся сферы
+        for (int lat = 0; lat < latBands; lat++) {
+            for (int lon = 0; lon < lonBands; lon++) {
+                int nextLon = lon + 1;
+                int nextLat = lat + 1;
+
+                vc.vertex(entry, sx[lat][lon], sy[lat][lon], sz[lat][lon]).color(sCol[lat][lon]);
+                vc.vertex(entry, sx[lat][nextLon], sy[lat][nextLon], sz[lat][nextLon]).color(sCol[lat][nextLon]);
+                vc.vertex(entry, sx[nextLat][nextLon], sy[nextLat][nextLon], sz[nextLat][nextLon]).color(sCol[nextLat][nextLon]);
+                vc.vertex(entry, sx[nextLat][lon], sy[nextLat][lon], sz[nextLat][lon]).color(sCol[nextLat][lon]);
             }
+        }
 
-            // 4. Носовой купол ядра (раскалённая точка разряда)
-            float capTx = spineX[0] - spineX[1], capTy = spineY[0] - spineY[1], capTz = spineZ[0] - spineZ[1];
-            float capTLen = (float) Math.sqrt(capTx * capTx + capTy * capTy + capTz * capTz);
-            if (capTLen > 1.0e-5f) { capTx /= capTLen; capTy /= capTLen; capTz /= capTLen; }
-            float poleX = spineX[0] + capTx * (maxBulbRadius * 0.35f);
-            float poleY = spineY[0] + capTy * (maxBulbRadius * 0.35f);
-            float poleZ = spineZ[0] + capTz * (maxBulbRadius * 0.35f);
+        // Внутреннее раскалённое белое ядро плазмы (55% радиуса, 100% светимость)
+        float coreR = radius * 0.55f;
+        int coreAlpha = (int) Math.min(255, 240 * fade);
+        int coreCol = (coreAlpha << 24) | 0xFFFFFF;
 
-            int poleR = Math.min(255, (int) (baseR * 0.60f + 255f * 0.85f));
-            int poleG = Math.min(255, (int) (baseG * 0.60f + 255f * 0.85f));
-            int poleB = Math.min(255, (int) (baseB * 0.60f + 255f * 0.85f));
-            int poleCol = ((int) Math.min(255, 255 * fade) << 24) | (poleR << 16) | (poleG << 8) | poleB;
+        int cLatBands = 8;
+        int cLonBands = 16;
+        for (int lat = 0; lat < cLatBands; lat++) {
+            double theta1 = lat * Math.PI / cLatBands;
+            double theta2 = (lat + 1) * Math.PI / cLatBands;
+            float st1 = (float) Math.sin(theta1), ct1 = (float) Math.cos(theta1);
+            float st2 = (float) Math.sin(theta2), ct2 = (float) Math.cos(theta2);
+
+            for (int lon = 0; lon < cLonBands; lon++) {
+                double phi1 = lon * 2.0 * Math.PI / cLonBands;
+                double phi2 = (lon + 1) * 2.0 * Math.PI / cLonBands;
+                float sp1 = (float) Math.sin(phi1), cp1 = (float) Math.cos(phi1);
+                float sp2 = (float) Math.sin(phi2), cp2 = (float) Math.cos(phi2);
+
+                vc.vertex(entry, cx + coreR * cp1 * st1, cy + coreR * ct1, cz + coreR * sp1 * st1).color(coreCol);
+                vc.vertex(entry, cx + coreR * cp2 * st1, cy + coreR * ct1, cz + coreR * sp2 * st1).color(coreCol);
+                vc.vertex(entry, cx + coreR * cp2 * st2, cy + coreR * ct2, cz + coreR * sp2 * st2).color(coreCol);
+                vc.vertex(entry, cx + coreR * cp1 * st2, cy + coreR * ct2, cz + coreR * sp1 * st2).color(coreCol);
+            }
+        }
+    }
+
+    // === ДЛИННЫЙ ВЫТЯНУТЫЙ ХВОСТ: ПЛАВНО СУЖАЮЩИЙСЯ 32-ГРАННЫЙ ОБТЕКАЕМЫЙ ШЛЕЙФ ===
+    private static void drawElongatedTail(VertexConsumer vc, MatrixStack.Entry entry,
+                                          float[] spineX, float[] spineY, float[] spineZ,
+                                          int segments, int radialFacets, float headRadius,
+                                          float lx, float ly, float lz,
+                                          int baseR, int baseG, int baseB, float fade) {
+        float[][] ringX = new float[segments + 1][radialFacets];
+        float[][] ringY = new float[segments + 1][radialFacets];
+        float[][] ringZ = new float[segments + 1][radialFacets];
+        int[][] ringCol = new int[segments + 1][radialFacets];
+
+        for (int k = 0; k <= segments; k++) {
+            float u = (float) k / (float) segments; // 0.0 at head -> 1.0 at tail end
+            // Идеальное непрерывное аэродинамическое сужение от радиуса шара до кончика
+            float r_k = Math.max(0.002f, headRadius * (float) Math.pow(1.0f - u, 1.35));
+
+            float tx, ty, tz;
+            if (k == 0) {
+                tx = spineX[0] - spineX[1]; ty = spineY[0] - spineY[1]; tz = spineZ[0] - spineZ[1];
+            } else if (k == segments) {
+                tx = spineX[segments - 1] - spineX[segments]; ty = spineY[segments - 1] - spineY[segments]; tz = spineZ[segments - 1] - spineZ[segments];
+            } else {
+                tx = spineX[k - 1] - spineX[k + 1]; ty = spineY[k - 1] - spineY[k + 1]; tz = spineZ[k - 1] - spineZ[k + 1];
+            }
+            float tLen = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
+            if (tLen < 1.0e-5f) { tx = 1f; ty = 0f; tz = 0f; } else { tx /= tLen; ty /= tLen; tz /= tLen; }
+
+            float refX = 0f, refY = 1f, refZ = 0f;
+            if (Math.abs(ty) > 0.95f) { refX = 1f; refY = 0f; refZ = 0f; }
+            float ux = ty * refZ - tz * refY, uy = tz * refX - tx * refZ, uz = tx * refY - ty * refX;
+            float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+            if (uLen < 1.0e-5f) { ux = 1f; uy = 0f; uz = 0f; } else { ux /= uLen; uy /= uLen; uz /= uLen; }
+
+            float vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+
+            // Плавное угасание прозрачности к кончику хвоста
+            float tailAlpha = (float) (Math.pow(1.0f - u, 1.30)) * fade;
+            int alphaVal = (int) Math.min(255, 255 * tailAlpha);
 
             for (int m = 0; m < radialFacets; m++) {
-                int nextM = (m + 1) % radialFacets;
-                vc.vertex(entry, poleX, poleY, poleZ).color(poleCol);
-                vc.vertex(entry, ringX[0][m], ringY[0][m], ringZ[0][m]).color(ringCol[0][m]);
-                vc.vertex(entry, ringX[0][nextM], ringY[0][nextM], ringZ[0][nextM]).color(ringCol[0][nextM]);
-                vc.vertex(entry, poleX, poleY, poleZ).color(poleCol);
+                double angle = m * (Math.PI * 2.0 / radialFacets);
+                float cosA = (float) Math.cos(angle);
+                float sinA = (float) Math.sin(angle);
+
+                float nx = ux * cosA + vx * sinA;
+                float ny = uy * cosA + vy * sinA;
+                float nz = uz * cosA + vz * sinA;
+
+                ringX[k][m] = spineX[k] + nx * r_k;
+                ringY[k][m] = spineY[k] + ny * r_k;
+                ringZ[k][m] = spineZ[k] + nz * r_k;
+
+                float diff = Math.max(0f, nx * lx + ny * ly + nz * lz);
+                float ex = -ringX[k][m], ey = -ringY[k][m], ez = -ringZ[k][m];
+                float eLen = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
+                if (eLen > 1.0e-5f) { ex /= eLen; ey /= eLen; ez /= eLen; }
+
+                float viewDot = Math.max(0f, nx * ex + ny * ey + nz * ez);
+                float hotSpot = (float) Math.pow(viewDot, 1.8) * (1.0f - u * 0.7f);
+                float rimGlow = (float) Math.pow(1.0f - viewDot, 2.2);
+
+                int cR = Math.min(255, (int) (baseR * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.70f * hotSpot)));
+                int cG = Math.min(255, (int) (baseG * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.75f * hotSpot)));
+                int cB = Math.min(255, (int) (baseB * (0.80f + 0.35f * diff + 0.40f * rimGlow) + 255f * (0.75f * hotSpot)));
+
+                ringCol[k][m] = (alphaVal << 24) | (cR << 16) | (cG << 8) | cB;
             }
+        }
 
-            // 5. Зигзагообразные искрящиеся дуги молний вокруг ядра
-            drawLightningDischarges(vc, entry, right, up, spineX, spineY, spineZ, maxBulbRadius, scale, time, i, fade, baseR, baseG, baseB);
+        // Рендерим квады вытянутого тела хвоста
+        for (int k = 0; k < segments; k++) {
+            int nextK = k + 1;
+            for (int m = 0; m < radialFacets; m++) {
+                int nextM = (m + 1) % radialFacets;
+                vc.vertex(entry, ringX[k][m], ringY[k][m], ringZ[k][m]).color(ringCol[k][m]);
+                vc.vertex(entry, ringX[k][nextM], ringY[k][nextM], ringZ[k][nextM]).color(ringCol[k][nextM]);
+                vc.vertex(entry, ringX[nextK][nextM], ringY[nextK][nextM], ringZ[nextK][nextM]).color(ringCol[nextK][nextM]);
+                vc.vertex(entry, ringX[nextK][m], ringY[nextK][m], ringZ[nextK][m]).color(ringCol[nextK][m]);
+            }
+        }
+    }
 
-            // 6. Рой электрических искр вокруг вытянутого тела (регулируется слайдером)
-            drawElectricSparks(vc, entry, right, up, spineX, spineY, spineZ, maxBulbRadius, scale, time, i, fade);
+    // === 4. ЦИЛИНДР (ИЗ WEXSIDE): ПЛАВНО КОЛЕБЛЮЩИЙСЯ ГРАДИЕНТНЫЙ НЕОНОВЫЙ ЦИЛИНДР ===
+    private static void renderCylinder(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
+                                      float relX, float relY, float relZ, float w, float h, float fade) {
+        double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
+        float scale = RenderConfiguration.cylinderSize;
+        float speed = RenderConfiguration.cylinderSpeed;
+        float radius = (float) (Math.max(w, 0.1) * 0.85f) * scale;
+
+        int color = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.CYLINDER, time);
+        int cR = (color >> 16) & 0xFF;
+        int cG = (color >> 8) & 0xFF;
+        int cB = color & 0xFF;
+
+        double d = time * speed * 2.2;
+        double d2 = Math.abs(1.0 + Math.sin(d - 0.45)) * 0.5;
+        double d3 = Math.abs(1.0 + Math.sin(d)) * 0.5;
+
+        float yBottom = relY + (float) (d2 * h);
+        float yTop = relY + (float) (d3 * h);
+
+        int nTop = Math.max(0, Math.min(255, Math.round(fade * 255.0f * 0.85f)));
+        int nBottom = Math.max(0, Math.min(255, Math.round(fade * 255.0f * 0.08f)));
+
+        int colTop = (nTop << 24) | (cR << 16) | (cG << 8) | cB;
+        int colBottom = (nBottom << 24) | (cR << 16) | (cG << 8) | cB;
+        int edgeCol = ((int) Math.min(255, 255 * fade) << 24) | (Math.min(255, (int)(cR * 1.2f)) << 16) | (Math.min(255, (int)(cG * 1.2f)) << 8) | Math.min(255, (int)(cB * 1.2f));
+
+        int slices = 180;
+        for (int i = 0; i < slices; i++) {
+            float a1 = (float) (Math.PI * 2.0 * i / slices);
+            float a2 = (float) (Math.PI * 2.0 * (i + 1) / slices);
+
+            float x1 = relX + (float) Math.cos(a1) * radius;
+            float z1 = relZ + (float) Math.sin(a1) * radius;
+            float x2 = relX + (float) Math.cos(a2) * radius;
+            float z2 = relZ + (float) Math.sin(a2) * radius;
+
+            // Градиентное полотно цилиндра (как в Вексайде)
+            vc.vertex(entry, x1, yTop, z1).color(colTop);
+            vc.vertex(entry, x1, yBottom, z1).color(colBottom);
+            vc.vertex(entry, x2, yBottom, z2).color(colBottom);
+            vc.vertex(entry, x2, yTop, z2).color(colTop);
+
+            // Обратная сторона цилиндра для видимости изнутри
+            vc.vertex(entry, x2, yTop, z2).color(colTop);
+            vc.vertex(entry, x2, yBottom, z2).color(colBottom);
+            vc.vertex(entry, x1, yBottom, z1).color(colBottom);
+            vc.vertex(entry, x1, yTop, z1).color(colTop);
+
+            // Яркий контур по верхней и нижней кромке
+            float edgeThick = 0.015f * scale;
+            vc.vertex(entry, x1, yTop + edgeThick, z1).color(edgeCol);
+            vc.vertex(entry, x1, yTop - edgeThick, z1).color(edgeCol);
+            vc.vertex(entry, x2, yTop - edgeThick, z2).color(edgeCol);
+            vc.vertex(entry, x2, yTop + edgeThick, z2).color(edgeCol);
         }
     }
 
@@ -924,10 +1057,19 @@ public final class DynamicParticlePass {
         float targetSquareSpeed = (RenderConfiguration.squareSpeed - 0.5f) / (3.0f - 0.5f);
         targetSquareSpeed = Math.max(0f, Math.min(1f, targetSquareSpeed));
         animSquareSpeedPct = (animSquareSpeedPct < 0f) ? targetSquareSpeed : GlyphAtlasBuffer.approach(animSquareSpeedPct, targetSquareSpeed, speed);
+
+        float targetCylinderSize = (RenderConfiguration.cylinderSize - 0.5f) / (2.5f - 0.5f);
+        targetCylinderSize = Math.max(0f, Math.min(1f, targetCylinderSize));
+        animCylinderSizePct = (animCylinderSizePct < 0f) ? targetCylinderSize : GlyphAtlasBuffer.approach(animCylinderSizePct, targetCylinderSize, speed);
+
+        float targetCylinderSpeed = (RenderConfiguration.cylinderSpeed - 0.5f) / (3.0f - 0.5f);
+        targetCylinderSpeed = Math.max(0f, Math.min(1f, targetCylinderSpeed));
+        animCylinderSpeedPct = (animCylinderSpeedPct < 0f) ? targetCylinderSpeed : GlyphAtlasBuffer.approach(animCylinderSpeedPct, targetCylinderSpeed, speed);
     }
 
     public static float getSettingsHeight(float startY) {
-        int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SQUARE) ? 2 :
+        int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SQUARE ||
+                           RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.CYLINDER) ? 2 :
                           (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SOULS) ? 4 : 3;
         return startY + 42f + sliderCount * 36f + 62f;
     }
@@ -1000,6 +1142,13 @@ public final class DynamicParticlePass {
             y = drawSlider(g, rx, rw, y, StrVault.SPEED_LBL(),
                     String.format(Locale.ROOT, "%.1fx", RenderConfiguration.squareSpeed),
                     animSquareSpeedPct, activeDrag == DraggingSlider.SQUARE_SPEED);
+        } else if (mode == RenderConfiguration.TargetEspMode.CYLINDER) {
+            y = drawSlider(g, rx, rw, y, StrVault.SIZE_LBL(),
+                    String.format(Locale.ROOT, "%.1fx", RenderConfiguration.cylinderSize),
+                    animCylinderSizePct, activeDrag == DraggingSlider.CYLINDER_SIZE);
+            y = drawSlider(g, rx, rw, y, StrVault.SPEED_LBL(),
+                    String.format(Locale.ROOT, "%.1fx", RenderConfiguration.cylinderSpeed),
+                    animCylinderSpeedPct, activeDrag == DraggingSlider.CYLINDER_SPEED);
         }
 
         // Блок регулировки цвета
@@ -1195,6 +1344,11 @@ public final class DynamicParticlePass {
             y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SQUARE_SPEED)) return true;
             y += 36f;
+        } else if (mode == RenderConfiguration.TargetEspMode.CYLINDER) {
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CYLINDER_SIZE)) return true;
+            y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CYLINDER_SPEED)) return true;
+            y += 36f;
         }
 
         // Клик по палитре цветов пресетов
@@ -1281,6 +1435,12 @@ public final class DynamicParticlePass {
             }
             case SQUARE_SPEED -> {
                 RenderConfiguration.squareSpeed = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
+            }
+            case CYLINDER_SIZE -> {
+                RenderConfiguration.cylinderSize = Math.round((0.5f + pct * 2.0f) * 10f) / 10f;
+            }
+            case CYLINDER_SPEED -> {
+                RenderConfiguration.cylinderSpeed = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
             }
             case COLOR_HUE -> {
                 int newCol = Color.HSBtoRGB(pct, 0.9f, 1.0f) & 0xFFFFFF;
