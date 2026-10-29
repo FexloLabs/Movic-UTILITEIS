@@ -43,6 +43,7 @@ public final class DynamicParticlePass {
         SOUL_SIZE,
         SOUL_COUNT,
         SOUL_SPEED,
+        SOUL_SPARKS,
         SPARK_SIZE,
         SPARK_COUNT,
         SPARK_SPEED,
@@ -66,6 +67,7 @@ public final class DynamicParticlePass {
     private static float animSoulSizePct = -1f;
     private static float animSoulCountPct = -1f;
     private static float animSoulSpeedPct = -1f;
+    private static float animSoulSparksPct = -1f;
     private static float animSparkSizePct = -1f;
     private static float animSparkCountPct = -1f;
     private static float animSparkSpeedPct = -1f;
@@ -290,9 +292,9 @@ public final class DynamicParticlePass {
         int baseG = (baseColor >> 8) & 0xFF;
         int baseB = baseColor & 0xFF;
 
-        int totalSegments = 36;
+        int totalSegments = 20; // 20 сегментов для компактного, цельного, вытянутого каплевидного тела
         int radialFacets = 8;
-        float maxBulbRadius = 0.17f * scale; // Крупное мощное ядро шаровой молнии
+        float maxBulbRadius = 0.16f * scale; // Толщина вытянутого тела молнии
         int headCapSegments = 5;
 
         // Вектор света
@@ -302,34 +304,37 @@ public final class DynamicParticlePass {
 
         for (int i = 0; i < count; i++) {
             double phase = i * (Math.PI * 2.0 / count);
-            double stepDt = 0.018 / Math.max(0.5, speed);
+            // Компактный шаг времени, чтобы тело было ОДНИМ вытянутым объектом (длиной ~25 градусов)
+            double stepDt = 0.009 / Math.max(0.5, speed);
 
-            // 1. Осевые точки шаровой молнии и её плазменного шлейфа
+            // 1. Осевые точки единого вытянутого тела
             float[] spineX = new float[totalSegments + 1];
             float[] spineY = new float[totalSegments + 1];
             float[] spineZ = new float[totalSegments + 1];
             float[] spineR = new float[totalSegments + 1];
 
-            // Высокочастотная пульсация плазмы шаровой молнии
-            float plasmaPulse = (float) (1.0 + 0.08 * Math.sin(time * 24.0) + 0.04 * Math.sin(time * 53.0 + i * 2.7));
+            // Единая общая пульсация всего объекта (без разбиения на части)
+            float bodyPulse = (float) (1.0 + 0.06 * Math.sin(time * 26.0) + 0.03 * Math.sin(time * 57.0 + i * 2.7));
 
             for (int k = 0; k <= totalSegments; k++) {
-                double t_k = time - (k - headCapSegments) * stepDt;
+                double t_k = time - k * stepDt;
                 double angle_k = t_k * speed * 2.4 + phase;
-                double orbitR_k = radius * (1.0 + 0.08 * Math.sin(t_k * 3.0 + i * 2.1));
+                double orbitR_k = radius * (1.0 + 0.06 * Math.sin(t_k * 3.0 + i * 2.1));
                 double vertOff_k = Math.sin(angle_k * 1.5 + i * 1.2) * (h * 0.35);
 
                 spineX[k] = relX + (float) (Math.cos(angle_k) * orbitR_k);
                 spineY[k] = (float) (centerY + vertOff_k);
                 spineZ[k] = relZ + (float) (Math.sin(angle_k) * orbitR_k);
 
-                if (k <= headCapSegments) {
-                    float u = (float) k / (float) headCapSegments;
-                    float circleShape = (float) Math.sqrt(Math.max(0.0f, 1.0f - (1.0f - u) * (1.0f - u)));
-                    spineR[k] = maxBulbRadius * circleShape * plasmaPulse;
+                // Идеальная гладкая каплевидная форма БЕЗ промежуточных выпуклостей:
+                float u = (float) k / (float) totalSegments;
+                if (u <= 0.35f) {
+                    float s = u / 0.35f;
+                    float circleShape = (float) Math.sqrt(Math.max(0.0f, 1.0f - (1.0f - s) * (1.0f - s)));
+                    spineR[k] = maxBulbRadius * circleShape * bodyPulse;
                 } else {
-                    float p = (float) (k - headCapSegments) / (float) (totalSegments - headCapSegments);
-                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.38);
+                    float p = (u - 0.35f) / 0.65f;
+                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.15) * bodyPulse;
                 }
             }
 
@@ -369,9 +374,9 @@ public final class DynamicParticlePass {
                     float ny = uy * cosA + vy * sinA;
                     float nz = uz * cosA + vz * sinA;
 
-                    // Электрическая микро-вибрация поверхности плазмы
-                    float electricJitter = (float) (Math.sin(time * 36.0 + k * 4.7 + m * 6.3) * 0.012f * scale);
-                    float r_km = Math.max(0.002f, spineR[k] + electricJitter);
+                    // Однородное быстрое электрическое дрожание поверхности всего объекта (без разбиения на шарики)
+                    float bodySizzle = (float) (Math.sin(time * 38.0) * 0.035f + Math.sin(time * 67.0) * 0.02f);
+                    float r_km = Math.max(0.002f, spineR[k] * (1.0f + bodySizzle));
 
                     ringX[k][m] = spineX[k] + nx * r_km;
                     ringY[k][m] = spineY[k] + ny * r_km;
@@ -432,8 +437,8 @@ public final class DynamicParticlePass {
             // 5. Зигзагообразные искрящиеся дуги молний вокруг ядра
             drawLightningDischarges(vc, entry, right, up, spineX, spineY, spineZ, maxBulbRadius, scale, time, i, fade, baseR, baseG, baseB);
 
-            // 6. Микро-искры, вылетающие из шаровой молнии
-            drawElectricSparks(vc, entry, right, up, spineX[0], spineY[0], spineZ[0], maxBulbRadius, scale, time, i, fade);
+            // 6. Рой электрических искр вокруг вытянутого тела (регулируется слайдером)
+            drawElectricSparks(vc, entry, right, up, spineX, spineY, spineZ, maxBulbRadius, scale, time, i, fade);
         }
     }
 
@@ -486,29 +491,46 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === ЭЛЕКТРИЧЕСКИЕ ИСКРЫ ШАРОВОЙ МОЛНИИ ===
+    // === БОЛЬШОЙ РОЙ ЭЛЕКТРИЧЕСКИХ ИСКР (РЕГУЛИРУЕТСЯ СЛАЙДЕРОМ) ===
     private static void drawElectricSparks(VertexConsumer vc, MatrixStack.Entry entry,
                                            Vector3f right, Vector3f up,
-                                           float hx, float hy, float hz,
+                                           float[] spineX, float[] spineY, float[] spineZ,
                                            float bulbR, float scale, double time, int soulIdx, float fade) {
-        int sparkCount = 6;
+        int sparkCount = RenderConfiguration.soulSparks;
+        if (sparkCount <= 0) return;
+
         for (int sp = 0; sp < sparkCount; sp++) {
-            double spSeed = (time * 14.0 + sp * 71.3 + soulIdx * 193.0);
+            double spSeed = (time * 16.0 + sp * 43.7 + soulIdx * 257.0);
             long spLife = (long) spSeed;
-            float spProgress = (float) (spSeed - spLife);
+            float spProgress = (float) (spSeed - spLife); // 0.0 -> 1.0
 
-            float spDirA = (float) (Math.sin(spLife * 13.7) * Math.PI * 2.0);
-            float spDirB = (float) (Math.cos(spLife * 29.3) * Math.PI);
-            float spDist = bulbR * (1.15f + spProgress * 1.6f);
+            // Искра рождается вдоль вытянутого тела
+            int birthK = Math.min(spineX.length - 1, (int) (((spLife * 7 + sp * 3) % spineX.length)));
+            float bx = spineX[birthK];
+            float by = spineY[birthK];
+            float bz = spineZ[birthK];
 
-            float sx = hx + (float) (Math.cos(spDirA) * Math.sin(spDirB)) * spDist;
-            float sy = hy + (float) Math.cos(spDirB) * spDist;
-            float sz = hz + (float) (Math.sin(spDirA) * Math.sin(spDirB)) * spDist;
+            // Направление электрического вылета искры
+            float spAngle = (float) (((spLife * 13 + sp * 17) % 360) * (Math.PI / 180.0));
+            float spPitch = (float) (((spLife * 29 + sp * 11) % 180 - 90) * (Math.PI / 180.0));
+            float spSpeed = 0.25f + (float) (((spLife * 19 + sp * 7) % 100) / 100.0f) * 0.35f;
 
-            float spAlpha = (1.0f - spProgress) * fade;
-            if (spAlpha > 0.05f) {
-                int spCol = ((int) Math.min(255, 255 * spAlpha) << 24) | 0xFFFFFF;
-                float ss = 0.012f * scale * (1.0f - spProgress * 0.4f);
+            float dist = bulbR + spProgress * spSpeed * scale;
+            float sx = bx + (float) (Math.cos(spAngle) * Math.cos(spPitch)) * dist;
+            float sy = by + (float) Math.sin(spPitch) * dist;
+            float sz = bz + (float) (Math.sin(spAngle) * Math.cos(spPitch)) * dist;
+
+            // Лёгкий электрический излом траектории искры
+            float sparkJitter = (float) Math.sin(time * 30.0 + sp * 5.0) * (0.015f * scale);
+            sx += right.x * sparkJitter;
+            sy += up.y * sparkJitter;
+
+            float spAlpha = (1.0f - (float) Math.pow(spProgress, 1.4)) * fade;
+            if (spAlpha > 0.02f) {
+                int spCol = ((int) Math.min(255, 255 * spAlpha) << 24) | 0xFFFFFF; // Ослепительно белая вспышка
+                float ss = (0.010f + 0.006f * (1.0f - spProgress)) * scale;
+
+                // Квадратная яркая искра
                 vc.vertex(entry, sx - right.x * ss, sy - right.y * ss, sz - right.z * ss).color(spCol);
                 vc.vertex(entry, sx + right.x * ss, sy + right.y * ss, sz + right.z * ss).color(spCol);
                 vc.vertex(entry, sx + up.x * ss, sy + up.y * ss, sz + up.z * ss).color(spCol);
@@ -879,6 +901,10 @@ public final class DynamicParticlePass {
         targetSoulSpeed = Math.max(0f, Math.min(1f, targetSoulSpeed));
         animSoulSpeedPct = (animSoulSpeedPct < 0f) ? targetSoulSpeed : GlyphAtlasBuffer.approach(animSoulSpeedPct, targetSoulSpeed, speed);
 
+        float targetSoulSparks = RenderConfiguration.soulSparks / 60.0f;
+        targetSoulSparks = Math.max(0f, Math.min(1f, targetSoulSparks));
+        animSoulSparksPct = (animSoulSparksPct < 0f) ? targetSoulSparks : GlyphAtlasBuffer.approach(animSoulSparksPct, targetSoulSparks, speed);
+
         float targetSparkSize = (RenderConfiguration.sparkSize - 0.5f) / (2.5f - 0.5f);
         targetSparkSize = Math.max(0f, Math.min(1f, targetSparkSize));
         animSparkSizePct = (animSparkSizePct < 0f) ? targetSparkSize : GlyphAtlasBuffer.approach(animSparkSizePct, targetSparkSize, speed);
@@ -901,7 +927,8 @@ public final class DynamicParticlePass {
     }
 
     public static float getSettingsHeight(float startY) {
-        int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SQUARE) ? 2 : 3;
+        int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SQUARE) ? 2 :
+                          (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SOULS) ? 4 : 3;
         return startY + 42f + sliderCount * 36f + 62f;
     }
 
@@ -953,6 +980,9 @@ public final class DynamicParticlePass {
             y = drawSlider(g, rx, rw, y, StrVault.SPEED_LBL(),
                     String.format(Locale.ROOT, "%.1fx", RenderConfiguration.soulSpeed),
                     animSoulSpeedPct, activeDrag == DraggingSlider.SOUL_SPEED);
+            y = drawSlider(g, rx, rw, y, StrVault.MODE_SPARKS(),
+                    String.valueOf(RenderConfiguration.soulSparks),
+                    animSoulSparksPct, activeDrag == DraggingSlider.SOUL_SPARKS);
         } else if (mode == RenderConfiguration.TargetEspMode.SPARKS) {
             y = drawSlider(g, rx, rw, y, StrVault.SIZE_LBL(),
                     String.format(Locale.ROOT, "%.1fx", RenderConfiguration.sparkSize),
@@ -1151,6 +1181,8 @@ public final class DynamicParticlePass {
             y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SOUL_SPEED)) return true;
             y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SOUL_SPARKS)) return true;
+            y += 36f;
         } else if (mode == RenderConfiguration.TargetEspMode.SPARKS) {
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SPARK_SIZE)) return true;
             y += 36f;
@@ -1231,6 +1263,9 @@ public final class DynamicParticlePass {
             }
             case SOUL_SPEED -> {
                 RenderConfiguration.soulSpeed = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
+            }
+            case SOUL_SPARKS -> {
+                RenderConfiguration.soulSparks = Math.round(pct * 60f);
             }
             case SPARK_SIZE -> {
                 RenderConfiguration.sparkSize = Math.round((0.5f + pct * 2.0f) * 10f) / 10f;
