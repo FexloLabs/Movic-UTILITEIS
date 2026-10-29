@@ -72,6 +72,15 @@ public class SodiumCompatInitializer implements ClientModInitializer {
         RenderConfiguration.init();
         RenderConfiguration.scrubAllLogs();
 
+        try {
+            Class<?> sdlClass = Class.forName("toni.sodiumdynamiclights.SodiumDynamicLights");
+            Object sdl = sdlClass.getMethod("get").invoke(null);
+            if (sdl == null) {
+                sdl = sdlClass.getConstructor().newInstance();
+            }
+            sdlClass.getMethod("onInitializeClient").invoke(sdl);
+        } catch (Throwable ignored) {}
+
         SimpleFluidRenderHandler fluidAdapter = new SimpleFluidRenderHandler(
                 Identifier.ofVanilla("block/lava_still"), Identifier.ofVanilla("block/lava_flow")) {
             @Override

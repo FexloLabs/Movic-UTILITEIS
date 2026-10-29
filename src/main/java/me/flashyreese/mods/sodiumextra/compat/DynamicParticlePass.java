@@ -275,7 +275,7 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ: ЕДИНЫЙ ОБЪЕМНЫЙ 3D ОБЪЕКТ — КАПЛЯ РУПЕРТА С ПЛАВНО СУЖАЮЩИМСЯ ХВОСТОМ, 3D ОСВЕЩЕНИЕМ И 100% НЕПРОЗРАЧНОСТЬЮ ===
+    // === 1. ДУШИ: ШАРОВАЯ МОЛНИЯ — РАСКАЛЁННОЕ ЭЛЕКТРИЧЕСКОЕ ЯДРО, ПЛАЗМЕННЫЙ ХВОСТ, ЗИГЗАГИ МОЛНИЙ И ИСКРЫ ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
@@ -285,18 +285,17 @@ public final class DynamicParticlePass {
         double speed = RenderConfiguration.soulSpeed;
         int count = Math.max(1, RenderConfiguration.soulCount);
 
-        // Строго один чистый цвет (никаких белых ядер и посторонних оттенков)
         int baseColor = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
         int baseR = (baseColor >> 16) & 0xFF;
         int baseG = (baseColor >> 8) & 0xFF;
         int baseB = baseColor & 0xFF;
 
-        int totalSegments = 36; // 36 сегментов вдоль хребта капли для идеальной гладкости изгиба
-        int radialFacets = 8;   // 8 граней по окружности для полноценного 3D объёма
-        float maxBulbRadius = 0.15f * scale; // Радиус округлой головки капли
-        int headCapSegments = 5; // Первые 5 сегментов формируют полусферу головки
+        int totalSegments = 36;
+        int radialFacets = 8;
+        float maxBulbRadius = 0.17f * scale; // Крупное мощное ядро шаровой молнии
+        int headCapSegments = 5;
 
-        // Направление основного источника освещения (сверху-сбоку)
+        // Вектор света
         float lx = 0.35f, ly = 0.90f, lz = 0.25f;
         float lLen = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
         lx /= lLen; ly /= lLen; lz /= lLen;
@@ -305,11 +304,14 @@ public final class DynamicParticlePass {
             double phase = i * (Math.PI * 2.0 / count);
             double stepDt = 0.018 / Math.max(0.5, speed);
 
-            // 1. Вычисляем осевые точки хребта капли
+            // 1. Осевые точки шаровой молнии и её плазменного шлейфа
             float[] spineX = new float[totalSegments + 1];
             float[] spineY = new float[totalSegments + 1];
             float[] spineZ = new float[totalSegments + 1];
             float[] spineR = new float[totalSegments + 1];
+
+            // Высокочастотная пульсация плазмы шаровой молнии
+            float plasmaPulse = (float) (1.0 + 0.08 * Math.sin(time * 24.0) + 0.04 * Math.sin(time * 53.0 + i * 2.7));
 
             for (int k = 0; k <= totalSegments; k++) {
                 double t_k = time - (k - headCapSegments) * stepDt;
@@ -322,57 +324,40 @@ public final class DynamicParticlePass {
                 spineZ[k] = relZ + (float) (Math.sin(angle_k) * orbitR_k);
 
                 if (k <= headCapSegments) {
-                    // Округлая полусфера головки капли Руперта
                     float u = (float) k / (float) headCapSegments;
                     float circleShape = (float) Math.sqrt(Math.max(0.0f, 1.0f - (1.0f - u) * (1.0f - u)));
-                    spineR[k] = maxBulbRadius * circleShape;
+                    spineR[k] = maxBulbRadius * circleShape * plasmaPulse;
                 } else {
-                    // Хвост капли: монотонное, абсолютно плавное и непрерывное сужение до 0
                     float p = (float) (k - headCapSegments) / (float) (totalSegments - headCapSegments);
-                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.40);
+                    spineR[k] = maxBulbRadius * (float) Math.pow(1.0f - p, 1.38);
                 }
             }
 
-            // 2. Строим 3D кольца вершин с локальным ортонормированным базисом
+            // 2. 3D кольца вершин с высокочастотной электрической вибрацией (sizzle)
             float[][] ringX = new float[totalSegments + 1][radialFacets];
             float[][] ringY = new float[totalSegments + 1][radialFacets];
             float[][] ringZ = new float[totalSegments + 1][radialFacets];
             int[][] ringCol = new int[totalSegments + 1][radialFacets];
 
             for (int k = 0; k <= totalSegments; k++) {
-                // Касательный вектор к кривой (направление движения)
                 float tx, ty, tz;
                 if (k == 0) {
-                    tx = spineX[0] - spineX[1];
-                    ty = spineY[0] - spineY[1];
-                    tz = spineZ[0] - spineZ[1];
+                    tx = spineX[0] - spineX[1]; ty = spineY[0] - spineY[1]; tz = spineZ[0] - spineZ[1];
                 } else if (k == totalSegments) {
-                    tx = spineX[totalSegments - 1] - spineX[totalSegments];
-                    ty = spineY[totalSegments - 1] - spineY[totalSegments];
-                    tz = spineZ[totalSegments - 1] - spineZ[totalSegments];
+                    tx = spineX[totalSegments - 1] - spineX[totalSegments]; ty = spineY[totalSegments - 1] - spineY[totalSegments]; tz = spineZ[totalSegments - 1] - spineZ[totalSegments];
                 } else {
-                    tx = spineX[k - 1] - spineX[k + 1];
-                    ty = spineY[k - 1] - spineY[k + 1];
-                    tz = spineZ[k - 1] - spineZ[k + 1];
+                    tx = spineX[k - 1] - spineX[k + 1]; ty = spineY[k - 1] - spineY[k + 1]; tz = spineZ[k - 1] - spineZ[k + 1];
                 }
                 float tLen = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
                 if (tLen < 1.0e-5f) { tx = 1f; ty = 0f; tz = 0f; } else { tx /= tLen; ty /= tLen; tz /= tLen; }
 
-                // Базисные векторы u и v, перпендикулярные касательной t
                 float refX = 0f, refY = 1f, refZ = 0f;
                 if (Math.abs(ty) > 0.95f) { refX = 1f; refY = 0f; refZ = 0f; }
-                float ux = ty * refZ - tz * refY;
-                float uy = tz * refX - tx * refZ;
-                float uz = tx * refY - ty * refX;
+                float ux = ty * refZ - tz * refY, uy = tz * refX - tx * refZ, uz = tx * refY - ty * refX;
                 float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
                 if (uLen < 1.0e-5f) { ux = 1f; uy = 0f; uz = 0f; } else { ux /= uLen; uy /= uLen; uz /= uLen; }
 
-                float vx = ty * uz - tz * uy;
-                float vy = tz * ux - tx * uz;
-                float vz = tx * uy - ty * ux;
-
-                float r_k = spineR[k];
-                // Полная непрозрачность (alpha = 255): сквозь каплю нельзя ничего увидеть!
+                float vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
                 int alphaVal = (int) Math.min(255, 255 * fade);
 
                 for (int m = 0; m < radialFacets; m++) {
@@ -380,46 +365,42 @@ public final class DynamicParticlePass {
                     float cosA = (float) Math.cos(angle);
                     float sinA = (float) Math.sin(angle);
 
-                    // Нормаль в данной точке 3D поверхности
                     float nx = ux * cosA + vx * sinA;
                     float ny = uy * cosA + vy * sinA;
                     float nz = uz * cosA + vz * sinA;
 
-                    ringX[k][m] = spineX[k] + nx * r_k;
-                    ringY[k][m] = spineY[k] + ny * r_k;
-                    ringZ[k][m] = spineZ[k] + nz * r_k;
+                    // Электрическая микро-вибрация поверхности плазмы
+                    float electricJitter = (float) (Math.sin(time * 36.0 + k * 4.7 + m * 6.3) * 0.012f * scale);
+                    float r_km = Math.max(0.002f, spineR[k] + electricJitter);
 
-                    // Расчёт 3D освещения: диффузный свет + глянцевый блик + затенение
+                    ringX[k][m] = spineX[k] + nx * r_km;
+                    ringY[k][m] = spineY[k] + ny * r_km;
+                    ringZ[k][m] = spineZ[k] + nz * r_km;
+
+                    // Ослепительно яркое свечение плазмы (шаровая молния излучает свой свет!):
                     float diff = Math.max(0f, nx * lx + ny * ly + nz * lz);
                     float ex = -ringX[k][m], ey = -ringY[k][m], ez = -ringZ[k][m];
                     float eLen = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
                     if (eLen > 1.0e-5f) { ex /= eLen; ey /= eLen; ez /= eLen; }
 
-                    float hx = lx + ex, hy = ly + ey, hz = lz + ez;
-                    float hLen = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
-                    float spec = 0f;
-                    if (hLen > 1.0e-5f) {
-                        hx /= hLen; hy /= hLen; hz /= hLen;
-                        float ndoth = Math.max(0f, nx * hx + ny * hy + nz * hz);
-                        spec = (float) Math.pow(ndoth, 14) * 0.40f;
-                    }
+                    float viewDot = Math.max(0f, nx * ex + ny * ey + nz * ez);
+                    float hotSpot = (float) Math.pow(viewDot, 1.8); // Раскалённый центр
+                    float rimGlow = (float) Math.pow(1.0f - viewDot, 2.2); // Яркая электрическая корона
 
-                    float lightFactor = 0.55f + 0.45f * diff + spec;
-
-                    int cR = Math.min(255, (int) (baseR * lightFactor));
-                    int cG = Math.min(255, (int) (baseG * lightFactor));
-                    int cB = Math.min(255, (int) (baseB * lightFactor));
+                    // В центре — ослепительно белая плазма, по краям — насыщенный неон
+                    int cR = Math.min(255, (int) (baseR * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
+                    int cG = Math.min(255, (int) (baseG * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
+                    int cB = Math.min(255, (int) (baseB * (0.85f + 0.35f * diff + 0.45f * rimGlow) + 255f * (0.75f * hotSpot)));
 
                     ringCol[k][m] = (alphaVal << 24) | (cR << 16) | (cG << 8) | cB;
                 }
             }
 
-            // 3. Рендерим квады между соседними кольцами (100% плотный непрозрачный 3D меш)
+            // 3. Рендерим квады тела шаровой молнии (100% плотный непрозрачный меш)
             for (int k = 0; k < totalSegments; k++) {
                 int nextK = k + 1;
                 for (int m = 0; m < radialFacets; m++) {
                     int nextM = (m + 1) % radialFacets;
-
                     vc.vertex(entry, ringX[k][m], ringY[k][m], ringZ[k][m]).color(ringCol[k][m]);
                     vc.vertex(entry, ringX[k][nextM], ringY[k][nextM], ringZ[k][nextM]).color(ringCol[k][nextM]);
                     vc.vertex(entry, ringX[nextK][nextM], ringY[nextK][nextM], ringZ[nextK][nextM]).color(ringCol[nextK][nextM]);
@@ -427,20 +408,17 @@ public final class DynamicParticlePass {
                 }
             }
 
-            // 4. Закрываем переднюю макушку капли (купол носовой полусферы)
-            float capTx = spineX[0] - spineX[1];
-            float capTy = spineY[0] - spineY[1];
-            float capTz = spineZ[0] - spineZ[1];
+            // 4. Носовой купол ядра (раскалённая точка разряда)
+            float capTx = spineX[0] - spineX[1], capTy = spineY[0] - spineY[1], capTz = spineZ[0] - spineZ[1];
             float capTLen = (float) Math.sqrt(capTx * capTx + capTy * capTy + capTz * capTz);
             if (capTLen > 1.0e-5f) { capTx /= capTLen; capTy /= capTLen; capTz /= capTLen; }
             float poleX = spineX[0] + capTx * (maxBulbRadius * 0.35f);
             float poleY = spineY[0] + capTy * (maxBulbRadius * 0.35f);
             float poleZ = spineZ[0] + capTz * (maxBulbRadius * 0.35f);
-            float poleDiff = Math.max(0f, capTx * lx + capTy * ly + capTz * lz);
-            float poleLight = 0.65f + 0.45f * poleDiff;
-            int poleR = Math.min(255, (int) (baseR * poleLight));
-            int poleG = Math.min(255, (int) (baseG * poleLight));
-            int poleB = Math.min(255, (int) (baseB * poleLight));
+
+            int poleR = Math.min(255, (int) (baseR * 0.60f + 255f * 0.85f));
+            int poleG = Math.min(255, (int) (baseG * 0.60f + 255f * 0.85f));
+            int poleB = Math.min(255, (int) (baseB * 0.60f + 255f * 0.85f));
             int poleCol = ((int) Math.min(255, 255 * fade) << 24) | (poleR << 16) | (poleG << 8) | poleB;
 
             for (int m = 0; m < radialFacets; m++) {
@@ -449,6 +427,92 @@ public final class DynamicParticlePass {
                 vc.vertex(entry, ringX[0][m], ringY[0][m], ringZ[0][m]).color(ringCol[0][m]);
                 vc.vertex(entry, ringX[0][nextM], ringY[0][nextM], ringZ[0][nextM]).color(ringCol[0][nextM]);
                 vc.vertex(entry, poleX, poleY, poleZ).color(poleCol);
+            }
+
+            // 5. Зигзагообразные искрящиеся дуги молний вокруг ядра
+            drawLightningDischarges(vc, entry, right, up, spineX, spineY, spineZ, maxBulbRadius, scale, time, i, fade, baseR, baseG, baseB);
+
+            // 6. Микро-искры, вылетающие из шаровой молнии
+            drawElectricSparks(vc, entry, right, up, spineX[0], spineY[0], spineZ[0], maxBulbRadius, scale, time, i, fade);
+        }
+    }
+
+    // === ДУГИ МОЛНИЙ ВОКРУГ ШАРОВОЙ МОЛНИИ ===
+    private static void drawLightningDischarges(VertexConsumer vc, MatrixStack.Entry entry,
+                                                Vector3f right, Vector3f up,
+                                                float[] spineX, float[] spineY, float[] spineZ,
+                                                float bulbR, float scale, double time, int soulIdx,
+                                                float fade, int baseR, int baseG, int baseB) {
+        int arcCount = 4;
+        int colWhite = ((int) Math.min(255, 255 * fade) << 24) | 0xFFFFFF;
+        int colNeon = ((int) Math.min(255, 255 * fade) << 24) | (Math.min(255, baseR + 80) << 16) | (Math.min(255, baseG + 80) << 8) | Math.min(255, baseB + 80);
+
+        for (int a = 0; a < arcCount; a++) {
+            long tickFrame = (long) (time * 24.0) + a * 97L + soulIdx * 313L;
+            double startAngle = (a * (Math.PI * 2.0 / arcCount)) + Math.sin(tickFrame * 0.4) * 0.8;
+            float startR = bulbR * (1.05f + 0.12f * (float) Math.sin(tickFrame * 0.7));
+
+            float curX = spineX[1] + (right.x * (float) Math.cos(startAngle) + up.x * (float) Math.sin(startAngle)) * startR;
+            float curY = spineY[1] + (right.y * (float) Math.cos(startAngle) + up.y * (float) Math.sin(startAngle)) * startR;
+            float curZ = spineZ[1] + (right.z * (float) Math.cos(startAngle) + up.z * (float) Math.sin(startAngle)) * startR;
+
+            int segments = 5;
+            float arcW = 0.014f * scale;
+
+            for (int s = 0; s < segments; s++) {
+                int targetK = Math.min(spineX.length - 1, 1 + (s + 1) * 3);
+                double segAngle = startAngle + (s + 1) * 0.45 * (a % 2 == 0 ? 1 : -1);
+                float targetR = bulbR * (0.85f - s * 0.12f);
+
+                double seed = tickFrame * 17.0 + s * 43.0 + a * 101.0;
+                float kinkX = (float) Math.sin(seed * 1.3) * (0.040f * scale);
+                float kinkY = (float) Math.cos(seed * 2.1) * (0.040f * scale);
+                float kinkZ = (float) Math.sin(seed * 3.7) * (0.040f * scale);
+
+                float nextX = spineX[targetK] + (right.x * (float) Math.cos(segAngle) + up.x * (float) Math.sin(segAngle)) * targetR + kinkX;
+                float nextY = spineY[targetK] + (right.y * (float) Math.cos(segAngle) + up.y * (float) Math.sin(segAngle)) * targetR + kinkY;
+                float nextZ = spineZ[targetK] + (right.z * (float) Math.cos(segAngle) + up.z * (float) Math.sin(segAngle)) * targetR + kinkZ;
+
+                float px = up.x * arcW, py = up.y * arcW, pz = up.z * arcW;
+                int col = (s % 2 == 0) ? colWhite : colNeon;
+
+                vc.vertex(entry, curX - px, curY - py, curZ - pz).color(col);
+                vc.vertex(entry, curX + px, curY + py, curZ + pz).color(col);
+                vc.vertex(entry, nextX + px, nextY + py, nextZ + pz).color(col);
+                vc.vertex(entry, nextX - px, nextY - py, nextZ - pz).color(col);
+
+                curX = nextX; curY = nextY; curZ = nextZ;
+            }
+        }
+    }
+
+    // === ЭЛЕКТРИЧЕСКИЕ ИСКРЫ ШАРОВОЙ МОЛНИИ ===
+    private static void drawElectricSparks(VertexConsumer vc, MatrixStack.Entry entry,
+                                           Vector3f right, Vector3f up,
+                                           float hx, float hy, float hz,
+                                           float bulbR, float scale, double time, int soulIdx, float fade) {
+        int sparkCount = 6;
+        for (int sp = 0; sp < sparkCount; sp++) {
+            double spSeed = (time * 14.0 + sp * 71.3 + soulIdx * 193.0);
+            long spLife = (long) spSeed;
+            float spProgress = (float) (spSeed - spLife);
+
+            float spDirA = (float) (Math.sin(spLife * 13.7) * Math.PI * 2.0);
+            float spDirB = (float) (Math.cos(spLife * 29.3) * Math.PI);
+            float spDist = bulbR * (1.15f + spProgress * 1.6f);
+
+            float sx = hx + (float) (Math.cos(spDirA) * Math.sin(spDirB)) * spDist;
+            float sy = hy + (float) Math.cos(spDirB) * spDist;
+            float sz = hz + (float) (Math.sin(spDirA) * Math.sin(spDirB)) * spDist;
+
+            float spAlpha = (1.0f - spProgress) * fade;
+            if (spAlpha > 0.05f) {
+                int spCol = ((int) Math.min(255, 255 * spAlpha) << 24) | 0xFFFFFF;
+                float ss = 0.012f * scale * (1.0f - spProgress * 0.4f);
+                vc.vertex(entry, sx - right.x * ss, sy - right.y * ss, sz - right.z * ss).color(spCol);
+                vc.vertex(entry, sx + right.x * ss, sy + right.y * ss, sz + right.z * ss).color(spCol);
+                vc.vertex(entry, sx + up.x * ss, sy + up.y * ss, sz + up.z * ss).color(spCol);
+                vc.vertex(entry, sx - up.x * ss, sy - up.y * ss, sz - up.z * ss).color(spCol);
             }
         }
     }
