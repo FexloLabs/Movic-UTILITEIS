@@ -149,6 +149,7 @@ public class VideoOptionsOverlay extends Screen {
 
         TerrainOcclusionPass.updateAnimations(dt);
         DynamicEntityPass.updateAnimations(dt);
+        DynamicParticlePass.updateAnimations(dt);
 
         if (bindPopupModule != null) {
             lastPopupModule = bindPopupModule;
@@ -542,6 +543,8 @@ public class VideoOptionsOverlay extends Screen {
                 nextSettingY = TerrainOcclusionPass.drawFtAncientSettings(g, rx, rw, nextSettingY);
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
                 nextSettingY = DynamicEntityPass.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
+            } else if (selectedModule == RenderConfiguration.TARGET_ESP) {
+                nextSettingY = DynamicParticlePass.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
             }
 
             g.setFont(GlyphAtlasBuffer.FONT_SMALL);
@@ -719,6 +722,10 @@ public class VideoOptionsOverlay extends Screen {
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
                 if (DynamicEntityPass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 78f;
+            } else if (selectedModule == RenderConfiguration.TARGET_ESP) {
+                if (DynamicParticlePass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
+                int sliderCount = (RenderConfiguration.targetEspMode == RenderConfiguration.TargetEspMode.SOULS) ? 3 : 2;
+                nextSettingY += (42f + sliderCount * 36f);
             }
 
             float bindBtnY = nextSettingY + 12f;
@@ -747,6 +754,9 @@ public class VideoOptionsOverlay extends Screen {
         if (selectedModule == RenderConfiguration.TRIGGER && DynamicEntityPass.mouseDragged(mx, rx, rw)) {
             return true;
         }
+        if (selectedModule == RenderConfiguration.TARGET_ESP && DynamicParticlePass.mouseDragged(mx, rx, rw)) {
+            return true;
+        }
         return super.mouseDragged(click, offsetX, offsetY);
     }
 
@@ -754,6 +764,7 @@ public class VideoOptionsOverlay extends Screen {
     public boolean mouseReleased(Click click) {
         if (TerrainOcclusionPass.mouseReleased()) return true;
         if (DynamicEntityPass.mouseReleased()) return true;
+        if (DynamicParticlePass.mouseReleased()) return true;
         return super.mouseReleased(click);
     }
 

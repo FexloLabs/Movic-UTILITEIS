@@ -138,6 +138,8 @@ public final class EntityLightTracker {
 
     private static void executeAttack(MinecraftClient client, ClientPlayerEntity player, LivingEntity target,
                                       RenderConfiguration.PassMode mode, boolean onGround, long now) {
+        // Запоминаем цель для TargetESP
+        DynamicParticlePass.onAttack(target);
         // Ванильная последовательность: атака и анимация руки
         client.interactionManager.attackEntity(player, target);
         player.swingHand(Hand.MAIN_HAND);

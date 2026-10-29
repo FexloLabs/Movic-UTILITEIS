@@ -5,11 +5,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
 import net.fabricmc.fabric.api.client.render.fluid.v1.SimpleFluidRenderHandler;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.fluid.FluidState;
 import net.minecraft.fluid.Fluids;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.BlockRenderView;
@@ -130,8 +132,15 @@ public class SodiumCompatInitializer implements ClientModInitializer {
             DynamicEntityPass.tick(client);
             TerrainOcclusionPass.tick(client);
             WorldTickScheduler.tick(client);
+            DynamicParticlePass.tick(client);
+        });
+
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            DynamicParticlePass.onAttack(entity);
+            return ActionResult.PASS;
         });
 
         WorldRenderEvents.END_MAIN.register(TerrainOcclusionPass::renderWorld);
+        WorldRenderEvents.END_MAIN.register(DynamicParticlePass::render);
     }
 }

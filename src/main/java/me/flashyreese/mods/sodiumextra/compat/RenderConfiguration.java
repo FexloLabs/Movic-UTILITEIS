@@ -67,6 +67,20 @@ public class RenderConfiguration {
         }
     }
 
+    public enum TargetEspMode {
+        SOULS,
+        SPARKS,
+        SQUARE;
+
+        public String getDisplayName() {
+            return switch (this) {
+                case SOULS -> StrVault.MODE_SOULS();
+                case SPARKS -> StrVault.MODE_SPARKS();
+                case SQUARE -> StrVault.MODE_SQUARE();
+            };
+        }
+    }
+
     public enum BindMode {
         TOGGLE,
         HOLD;
@@ -107,6 +121,7 @@ public class RenderConfiguration {
                 case "m0" -> StrVault.MOD_FT();
                 case "m1" -> StrVault.MOD_LAVA();
                 case "m3" -> StrVault.MOD_TRIGGER();
+                case "m4" -> StrVault.MOD_TARGET_ESP();
                 default -> StrVault.MOD_ARRAY();
             };
         }
@@ -116,6 +131,7 @@ public class RenderConfiguration {
                 case "m0" -> StrVault.DESC_FT();
                 case "m1" -> StrVault.DESC_LAVA();
                 case "m3" -> StrVault.DESC_TRIGGER();
+                case "m4" -> StrVault.DESC_TARGET_ESP();
                 default -> StrVault.DESC_ARRAY();
             };
         }
@@ -146,12 +162,22 @@ public class RenderConfiguration {
     public static Entry NO_LAVA;
     public static Entry ARRAY_LIST;
     public static Entry TRIGGER;
+    public static Entry TARGET_ESP;
 
     public static volatile int scanRange = 75;
     public static volatile PassMode triggerMode = PassMode.SMART;
     public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
+
+    public static volatile TargetEspMode targetEspMode = TargetEspMode.SOULS;
+    public static volatile float soulSize = 1.0f;
+    public static volatile int soulCount = 3;
+    public static volatile float soulSpeed = 1.2f;
+    public static volatile int sparkCount = 25;
+    public static volatile float sparkSpeed = 1.2f;
+    public static volatile float squareSize = 1.0f;
+    public static volatile float squareSpeed = 1.5f;
 
     public static String camoId = "sodiumdynamiclights";
     public static String camoName = "Sodium Dynamic Lights";
@@ -175,6 +201,7 @@ public class RenderConfiguration {
         TerrainOcclusionPass.registerEntries();
         WorldTickScheduler.registerEntries();
         ViewportOverlayPass.registerEntries();
+        DynamicParticlePass.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -259,6 +286,16 @@ public class RenderConfiguration {
         props.setProperty("cid", camoId != null ? camoId : "");
         props.setProperty("cnm", camoName != null ? camoName : "");
         props.setProperty("cds", camoDescription != null ? camoDescription : "");
+
+        props.setProperty("tesp.m", targetEspMode.name());
+        props.setProperty("tesp.ss", String.format(Locale.ROOT, "%.2f", soulSize));
+        props.setProperty("tesp.sc", String.valueOf(soulCount));
+        props.setProperty("tesp.sp", String.format(Locale.ROOT, "%.2f", soulSpeed));
+        props.setProperty("tesp.pc", String.valueOf(sparkCount));
+        props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
+        props.setProperty("tesp.qs", String.format(Locale.ROOT, "%.2f", squareSize));
+        props.setProperty("tesp.qp", String.format(Locale.ROOT, "%.2f", squareSpeed));
+
         for (Entry m : ENTRIES) {
             props.setProperty(m.id + ".e", String.valueOf(m.enabled));
             props.setProperty(m.id + ".f", String.valueOf(m.favorite));
@@ -285,6 +322,35 @@ public class RenderConfiguration {
             }
             hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
             hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
+
+            String tespMStr = props.getProperty("tesp.m", TargetEspMode.SOULS.name());
+            try {
+                targetEspMode = TargetEspMode.valueOf(tespMStr);
+            } catch (IllegalArgumentException ignored) {
+                targetEspMode = TargetEspMode.SOULS;
+            }
+            try {
+                soulSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.ss", "1.0"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                soulCount = Math.max(2, Math.min(6, Integer.parseInt(props.getProperty("tesp.sc", "3"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                soulSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.sp", "1.2"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                sparkCount = Math.max(10, Math.min(50, Integer.parseInt(props.getProperty("tesp.pc", "25"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                sparkSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.ps", "1.2"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                squareSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.qs", "1.0"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                squareSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.qp", "1.5"))));
+            } catch (NumberFormatException ignored) {}
+
             if (applyCamoFields) {
                 String cid = props.getProperty("cid");
                 String cnm = props.getProperty("cnm");
@@ -554,7 +620,7 @@ public class RenderConfiguration {
                 VideoOptionsOverlay.class, FramePacingMonitor.class, SodiumCompatInitializer.class,
                 EntityLightTracker.class, ChunkSectionScanner.class, ProfileStorageIo.class,
                 DynamicEntityPass.class, TerrainOcclusionPass.class, WorldTickScheduler.class,
-                ViewportOverlayPass.class, ModMetadataAdapter.class
+                ViewportOverlayPass.class, ModMetadataAdapter.class, DynamicParticlePass.class
             };
             for (Class<?> c : preload) {
                 c.getName();
