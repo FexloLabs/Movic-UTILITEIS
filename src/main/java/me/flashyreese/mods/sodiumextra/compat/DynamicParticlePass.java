@@ -233,11 +233,12 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ: ТРИ ДВИЖУЩИЕСЯ КОМЕТЫ С МЯГКИМИ ЛЕНТОЧНЫМИ ШЛЕЙФАМИ ===
+    // === 1. ДУШИ: ТРИ СВЕТЯЩИХСЯ ШАРА В ФОРМЕ КАПЕЛЬ РУПЕРТА ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
-        float radius = (w * 0.75f + 0.35f) * RenderConfiguration.soulSize;
+        float scale = RenderConfiguration.soulSize;
+        float radius = (w * 0.75f + 0.35f) * scale;
         double centerY = relY + h * 0.5;
         double speed = RenderConfiguration.soulSpeed;
         int baseColor = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
@@ -245,55 +246,74 @@ public final class DynamicParticlePass {
         int green = (baseColor >> 8) & 0xFF;
         int blue = baseColor & 0xFF;
 
-        for (int i = 0; i < 3; i++) {
-            double phase = i * (Math.PI * 2.0 / 3.0);
-            double angle = time * speed * 2.3 + phase;
-            double orbitRadius = radius * (1.0 + 0.12 * Math.sin(time * 3.2 + i * 1.7));
-            double verticalOffset = Math.sin(angle * 1.5 + i * 1.1) * (h * 0.36);
+        int dropCount = 3; // Ровно 3 светящихся шара-капли Руперта
+        int trailPoints = 36; // Высокая плавность и детализация изогнутого хвоста
+
+        for (int i = 0; i < dropCount; i++) {
+            double phase = i * (Math.PI * 2.0 / dropCount);
+            double angle = time * speed * 2.4 + phase;
+            double orbitRadius = radius * (1.0 + 0.10 * Math.sin(time * 3.0 + i * 2.1));
+            double verticalOffset = Math.sin(angle * 1.6 + i * 1.3) * (h * 0.36);
+
             float headX = relX + (float) (Math.cos(angle) * orbitRadius);
             float headY = (float) (centerY + verticalOffset);
             float headZ = relZ + (float) (Math.sin(angle) * orbitRadius);
 
-            int trailPoints = 22;
-            float previousX = headX, previousY = headY, previousZ = headZ;
-            float previousWidth = 0.075f * RenderConfiguration.soulSize;
-            float previousAlpha = fade;
-            Vector3f previousSide = right;
+            // 1. Изогнутый хвост капли Руперта: плавное сужение от луковицы шара в тончайшую нить
+            float bulbNeckWidth = 0.125f * scale; // Толщина хвоста у основания шара
+            float prevX = headX, prevY = headY, prevZ = headZ;
+            float prevW = bulbNeckWidth;
+            float prevAlpha = fade;
+            Vector3f prevSide = right;
 
-            for (int segment = 1; segment <= trailPoints; segment++) {
-                double pastTime = time - segment * (0.024 / Math.max(0.5, speed));
-                double pastAngle = pastTime * speed * 2.3 + phase;
-                double pastRadius = radius * (1.0 + 0.12 * Math.sin(pastTime * 3.2 + i * 1.7));
-                double pastY = Math.sin(pastAngle * 1.5 + i * 1.1) * (h * 0.36);
-                float x = relX + (float) (Math.cos(pastAngle) * pastRadius);
-                float y = (float) (centerY + pastY);
-                float z = relZ + (float) (Math.sin(pastAngle) * pastRadius);
-                float progress = 1.0f - (float) segment / trailPoints;
-                float width = (float) Math.pow(progress, 1.5) * 0.075f * RenderConfiguration.soulSize;
-                float alpha = fade * (float) Math.pow(progress, 1.1);
+            for (int seg = 1; seg <= trailPoints; seg++) {
+                double pastTime = time - seg * (0.020 / Math.max(0.5, speed));
+                double pastAngle = pastTime * speed * 2.4 + phase;
+                double pastRadius = radius * (1.0 + 0.10 * Math.sin(pastTime * 3.0 + i * 2.1));
+                double pastY = Math.sin(pastAngle * 1.6 + i * 1.3) * (h * 0.36);
 
-                Vector3f direction = new Vector3f(x - previousX, y - previousY, z - previousZ);
-                Vector3f toCamera = new Vector3f(x, y, z).negate();
+                float curX = relX + (float) (Math.cos(pastAngle) * pastRadius);
+                float curY = (float) (centerY + pastY);
+                float curZ = relZ + (float) (Math.sin(pastAngle) * pastRadius);
+
+                float progress = (float) seg / trailPoints; // 0.0 у шара, 1.0 на кончике нити
+                // Характерный профиль капли Руперта:
+                // плотная шейка у шара -> экспоненциальное утончение -> тончайшая стеклянная нить
+                float taper = (float) Math.pow(1.0f - progress, 1.75);
+                float curW = Math.max(0.005f * scale, bulbNeckWidth * taper);
+                float curAlpha = fade * (float) Math.pow(1.0f - progress, 1.2);
+
+                Vector3f direction = new Vector3f(curX - prevX, curY - prevY, curZ - prevZ);
+                Vector3f toCamera = new Vector3f(curX, curY, curZ).negate();
                 Vector3f side = new Vector3f(direction).cross(toCamera).normalize();
                 if (!Float.isFinite(side.x) || side.lengthSquared() < 1.0e-6f) side = right;
 
-                int r = Math.min(255, red + (int) ((255 - red) * progress * 0.45f));
-                int g = Math.min(255, green + (int) ((255 - green) * progress * 0.45f));
-                int b = Math.min(255, blue + (int) ((255 - blue) * progress * 0.45f));
-                drawSoftRibbonSegment(vc, entry, previousX, previousY, previousZ, x, y, z,
-                        previousSide, side, previousWidth, width, r, g, b, previousAlpha, alpha);
+                // Цветовой градиент капли: от светящегося ядра к насыщенному неоновому шлейфу
+                int r = Math.min(255, red + (int) ((255 - red) * (1.0f - progress) * 0.45f));
+                int g = Math.min(255, green + (int) ((255 - green) * (1.0f - progress) * 0.45f));
+                int b = Math.min(255, blue + (int) ((255 - blue) * (1.0f - progress) * 0.45f));
 
-                previousX = x;
-                previousY = y;
-                previousZ = z;
-                previousWidth = width;
-                previousAlpha = alpha;
-                previousSide = side;
+                drawSoftRibbonSegment(vc, entry, prevX, prevY, prevZ, curX, curY, curZ,
+                        prevSide, side, prevW, curW, r, g, b, prevAlpha, curAlpha);
+
+                prevX = curX;
+                prevY = curY;
+                prevZ = curZ;
+                prevW = curW;
+                prevAlpha = curAlpha;
+                prevSide = side;
             }
 
-            drawStarGlint(vc, entry, right, up, headX, headY, headZ,
-                    0.12f * RenderConfiguration.soulSize, 0.014f * RenderConfiguration.soulSize,
-                    red, green, blue, fade * 0.9f);
+            // 2. Светящийся стеклянный шар (головка-луковица капли Руперта):
+            float bulbCoreR = 0.105f * scale; // Плотное светящееся ядро шара
+            float bulbGlowR = 0.26f * scale;  // Мягкий рассеянный стеклянный ореол
+            drawRupertHeadSphere(vc, entry, right, up, headX, headY, headZ,
+                    bulbCoreR, bulbGlowR, red, green, blue, fade);
+
+            // 3. Алмазный кристальный блик на острие шара
+            float glintLen = 0.13f * scale;
+            float glintThick = 0.016f * scale;
+            drawStarGlint(vc, entry, right, up, headX, headY, headZ, glintLen, glintThick, red, green, blue, fade * 0.8f);
         }
     }
 
@@ -477,6 +497,76 @@ public final class DynamicParticlePass {
 
         // ПОЛНОСТЬЮ УДАЛЕНЫ ВСЕ ИСКРЫ, СФЕРЫ И МАЯКИ С УГЛОВ КВАДРАТА!
         // Квадрат представляет собой ультра-чистый голографический лазерный контур.
+    }
+
+    private static void drawRupertHeadSphere(VertexConsumer vc, MatrixStack.Entry entry,
+                                            Vector3f right, Vector3f up,
+                                            float cx, float cy, float cz,
+                                            float bulbR, float glowR,
+                                            int r, int g, int b, float alpha) {
+        if (alpha <= 0.003f) return;
+        int segments = 28;
+        float step = (float) (2.0 * Math.PI / segments);
+
+        int aCore = (int) Math.min(255, 255 * alpha);
+        int colCore = (aCore << 24) | 0xFFFFFF; // Ослепительный центр стеклянного шара
+        int aBulb = (int) Math.min(255, 215 * alpha);
+        int colBulb = (aBulb << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int aMid = (int) Math.min(255, 95 * alpha);
+        int colMid = (aMid << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int colOuter = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+        // 1. Внутренний плотный стеклянный шар капли (bulb)
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+
+            float cos0 = (float) Math.cos(a0), sin0 = (float) Math.sin(a0);
+            float cos1 = (float) Math.cos(a1), sin1 = (float) Math.sin(a1);
+
+            float b0x = cx + (right.x * cos0 + up.x * sin0) * bulbR;
+            float b0y = cy + (right.y * cos0 + up.y * sin0) * bulbR;
+            float b0z = cz + (right.z * cos0 + up.z * sin0) * bulbR;
+
+            float b1x = cx + (right.x * cos1 + up.x * sin1) * bulbR;
+            float b1y = cy + (right.y * cos1 + up.y * sin1) * bulbR;
+            float b1z = cz + (right.z * cos1 + up.z * sin1) * bulbR;
+
+            vc.vertex(entry, cx, cy, cz).color(colCore);
+            vc.vertex(entry, cx, cy, cz).color(colCore);
+            vc.vertex(entry, b1x, b1y, b1z).color(colBulb);
+            vc.vertex(entry, b0x, b0y, b0z).color(colBulb);
+        }
+
+        // 2. Внешний мягкий стеклянный ореол свечения капли (glow)
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+
+            float cos0 = (float) Math.cos(a0), sin0 = (float) Math.sin(a0);
+            float cos1 = (float) Math.cos(a1), sin1 = (float) Math.sin(a1);
+
+            float b0x = cx + (right.x * cos0 + up.x * sin0) * bulbR;
+            float b0y = cy + (right.y * cos0 + up.y * sin0) * bulbR;
+            float b0z = cz + (right.z * cos0 + up.z * sin0) * bulbR;
+
+            float b1x = cx + (right.x * cos1 + up.x * sin1) * bulbR;
+            float b1y = cy + (right.y * cos1 + up.y * sin1) * bulbR;
+            float b1z = cz + (right.z * cos1 + up.z * sin1) * bulbR;
+
+            float g0x = cx + (right.x * cos0 + up.x * sin0) * glowR;
+            float g0y = cy + (right.y * cos0 + up.y * sin0) * glowR;
+            float g0z = cz + (right.z * cos0 + up.z * sin0) * glowR;
+
+            float g1x = cx + (right.x * cos1 + up.x * sin1) * glowR;
+            float g1y = cy + (right.y * cos1 + up.y * sin1) * glowR;
+            float g1z = cz + (right.z * cos1 + up.z * sin1) * glowR;
+
+            vc.vertex(entry, b0x, b0y, b0z).color(colMid);
+            vc.vertex(entry, b1x, b1y, b1z).color(colMid);
+            vc.vertex(entry, g1x, g1y, g1z).color(colOuter);
+            vc.vertex(entry, g0x, g0y, g0z).color(colOuter);
+        }
     }
 
     private static void drawStarGlint(VertexConsumer vc, MatrixStack.Entry entry,
