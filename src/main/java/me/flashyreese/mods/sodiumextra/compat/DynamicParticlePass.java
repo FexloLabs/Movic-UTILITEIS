@@ -32,6 +32,9 @@ public final class DynamicParticlePass {
     private static volatile long lastAttackTime = 0L;
     private static volatile double lastX = 0, lastY = 0, lastZ = 0;
     private static volatile float lastWidth = 0.6f, lastHeight = 1.8f;
+    private static double smoothX = 0, smoothY = 0, smoothZ = 0;
+    private static float renderAlpha = 0.0f;
+    private static long lastRenderNano = 0L;
 
     private static RenderLayer particleLayer;
 
@@ -83,6 +86,7 @@ public final class DynamicParticlePass {
         if (mc != null && target == mc.player) return;
         if (target instanceof ArmorStandEntity) return;
         if (!(target instanceof LivingEntity living)) return;
+        if (!living.isAlive() || living.getHealth() <= 0.0f) return;
 
         lastTarget = living;
         lastAttackTime = System.currentTimeMillis();
@@ -91,10 +95,16 @@ public final class DynamicParticlePass {
         lastZ = target.getZ();
         lastWidth = target.getWidth();
         lastHeight = target.getHeight();
+
+        if (renderAlpha <= 0.05f) {
+            smoothX = lastX;
+            smoothY = lastY;
+            smoothZ = lastZ;
+        }
     }
 
     public static void tick(MinecraftClient client) {
-        if (lastTarget != null && lastTarget.isAlive() && !lastTarget.isRemoved()
+        if (lastTarget != null && lastTarget.isAlive() && lastTarget.getHealth() > 0.0f && !lastTarget.isRemoved()
                 && client != null && lastTarget.getEntityWorld() == client.world) {
             lastX = lastTarget.getX();
             lastY = lastTarget.getY();
@@ -119,28 +129,55 @@ public final class DynamicParticlePass {
     }
 
     public static void render(WorldRenderContext context) {
-        if (SodiumCompatInitializer.panicMode || StrVault.isTampered()) return;
-        if (RenderConfiguration.TARGET_ESP == null || !RenderConfiguration.TARGET_ESP.isEnabled()) return;
-
-        long elapsed = System.currentTimeMillis() - lastAttackTime;
-        if (lastAttackTime <= 0L || elapsed >= 5000L) return;
-
-        // Плавное 5-секундное угасание: от 4.0 до 5.0 секунд альфа плавно переходит в 0 (smoothstep)
-        float fade = 1.0f;
-        if (elapsed > 4000L) {
-            float t = (5000L - elapsed) / 1000.0f;
-            fade = Math.max(0.0f, Math.min(1.0f, t * t * (3.0f - 2.0f * t)));
+        if (SodiumCompatInitializer.panicMode || StrVault.isTampered()) {
+            renderAlpha = 0.0f;
+            lastTarget = null;
+            return;
         }
-        if (fade <= 0.001f) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
+
+        long nowNano = System.nanoTime();
+        float dt = (lastRenderNano == 0L) ? 0.016f : (float) ((nowNano - lastRenderNano) / 1_000_000_000.0);
+        lastRenderNano = nowNano;
+        dt = Math.max(0.001f, Math.min(0.1f, dt));
+
+        boolean isEnabled = RenderConfiguration.TARGET_ESP != null && RenderConfiguration.TARGET_ESP.isEnabled();
+        boolean localPlayerAlive = client != null && client.player != null && client.player.isAlive() && client.player.getHealth() > 0.0f;
+        boolean targetAlive = lastTarget != null && lastTarget.isAlive() && lastTarget.getHealth() > 0.0f
+                && !lastTarget.isRemoved() && client != null && lastTarget.getEntityWorld() == client.world;
+        boolean timeValid = lastAttackTime > 0L && (System.currentTimeMillis() - lastAttackTime) < 5000L;
+
+        boolean shouldShow = isEnabled && localPlayerAlive && targetAlive && timeValid;
+
+        if (shouldShow) {
+            // Быстрое появление таргета
+            renderAlpha = GlyphAtlasBuffer.approach(renderAlpha, 1.0f, dt * 10.0f);
+        } else {
+            // Шелковисто-плавное угасание при смерти цели, смерти игрока, истечении 5 сек или выключении функции
+            renderAlpha = GlyphAtlasBuffer.approach(renderAlpha, 0.0f, dt * 3.2f);
+        }
+
+        if (renderAlpha <= 0.001f) {
+            if (!shouldShow) {
+                lastTarget = null;
+                lastAttackTime = 0L;
+                smoothX = 0;
+                smoothY = 0;
+                smoothZ = 0;
+            }
+            return;
+        }
+
+        // Кинематографичный плавный спад альфы (smoothstep)
+        float fade = renderAlpha * renderAlpha * (3.0f - 2.0f * renderAlpha);
+
         Camera camera = client.gameRenderer.getCamera();
         Vec3d cam = camera.getCameraPos();
         Quaternionf camRot = camera.getRotation();
 
         double tx, ty, tz;
-        if (lastTarget != null && lastTarget.isAlive() && !lastTarget.isRemoved()
-                && client != null && lastTarget.getEntityWorld() == client.world) {
+        if (targetAlive) {
             float delta = client.getRenderTickCounter().getTickProgress(false);
             Vec3d lerped = lastTarget.getLerpedPos(delta);
             tx = lerped.x;
@@ -149,15 +186,28 @@ public final class DynamicParticlePass {
             lastX = tx;
             lastY = ty;
             lastZ = tz;
+            lastWidth = lastTarget.getWidth();
+            lastHeight = lastTarget.getHeight();
         } else {
             tx = lastX;
             ty = lastY;
             tz = lastZ;
         }
 
-        float relX = (float) (tx - cam.x);
-        float relY = (float) (ty - cam.y);
-        float relZ = (float) (tz - cam.z);
+        if (smoothX == 0 && smoothY == 0 && smoothZ == 0) {
+            smoothX = tx;
+            smoothY = ty;
+            smoothZ = tz;
+        } else {
+            float posLerpSpeed = dt * 16.0f;
+            smoothX += (tx - smoothX) * Math.min(1.0f, posLerpSpeed);
+            smoothY += (ty - smoothY) * Math.min(1.0f, posLerpSpeed);
+            smoothZ += (tz - smoothZ) * Math.min(1.0f, posLerpSpeed);
+        }
+
+        float relX = (float) (smoothX - cam.x);
+        float relY = (float) (smoothY - cam.y);
+        float relZ = (float) (smoothZ - cam.z);
         float w = lastWidth;
         float h = lastHeight;
 
