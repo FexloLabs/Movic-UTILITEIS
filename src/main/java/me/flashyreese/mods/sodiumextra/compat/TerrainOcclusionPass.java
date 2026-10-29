@@ -17,9 +17,9 @@ public final class TerrainOcclusionPass {
 
     public static void registerEntries() {
         RenderConfiguration.FT_ANCIENT = new RenderConfiguration.Entry(
-                "m0", RenderConfiguration.Category.MISC, true, GLFW.GLFW_KEY_G, SodiumCompatInitializer::onFirstPassToggled);
+                "m0", RenderConfiguration.Category.VISUALS, true, GLFW.GLFW_KEY_G, SodiumCompatInitializer::onFirstPassToggled);
         RenderConfiguration.NO_LAVA = new RenderConfiguration.Entry(
-                "m1", RenderConfiguration.Category.MISC, true, -1, SodiumCompatInitializer::onFluidPassToggled);
+                "m1", RenderConfiguration.Category.VISUALS, true, -1, SodiumCompatInitializer::onFluidPassToggled);
         RenderConfiguration.ENTRIES.add(RenderConfiguration.FT_ANCIENT);
         RenderConfiguration.ENTRIES.add(RenderConfiguration.NO_LAVA);
     }

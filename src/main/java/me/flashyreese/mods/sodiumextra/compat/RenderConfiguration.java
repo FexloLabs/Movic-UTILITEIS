@@ -35,6 +35,7 @@ public class RenderConfiguration {
 
     public enum Category {
         COMBAT,
+        VISUALS,
         MISC,
         AUTO_PVE,
         HUD,
@@ -43,6 +44,7 @@ public class RenderConfiguration {
         public String getDisplayName() {
             return switch (this) {
                 case COMBAT -> StrVault.CAT_COMBAT();
+                case VISUALS -> StrVault.CAT_VISUALS();
                 case MISC -> StrVault.CAT_MISC();
                 case AUTO_PVE -> StrVault.CAT_PVE();
                 case HUD -> StrVault.CAT_HUD();

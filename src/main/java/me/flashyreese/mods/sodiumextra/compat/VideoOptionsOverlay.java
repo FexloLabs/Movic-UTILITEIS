@@ -195,6 +195,9 @@ public class VideoOptionsOverlay extends Screen {
         int rightColX = SIDEBAR_W + CENTER_W;
         g.draw(new Line2D.Float(rightColX, 0, rightColX, PANEL_H));
 
+        // --- ЗАГОЛОВОК СЛЕВА СВЕРХУ: MovicDLC В ЭЛИТНОМ СТИЛЕ ---
+        GlyphAtlasBuffer.drawEliteHeader(g, 16f, 26f);
+
         // --- ПЛАВНЫЙ ИНДИКАТОР ВЫБРАННОГО РАЗДЕЛА (СЕРЕБРИСТО-СЕРЫЙ АКЦЕНТ) ---
         if (searchText.isEmpty()) {
             // Мягкая серебряная подложка активной вкладки
@@ -231,6 +234,7 @@ public class VideoOptionsOverlay extends Screen {
             float iconY = cy + 10f;
             switch (cat) {
                 case COMBAT -> GlyphAtlasBuffer.drawCombatIcon(g, iconX, iconY, iconColor);
+                case VISUALS -> GlyphAtlasBuffer.drawVisualsIcon(g, iconX, iconY, iconColor);
                 case MISC -> GlyphAtlasBuffer.drawMiscIcon(g, iconX, iconY, iconColor);
                 case AUTO_PVE -> GlyphAtlasBuffer.drawPveIcon(g, iconX, iconY, iconColor);
                 case HUD -> GlyphAtlasBuffer.drawHudIcon(g, iconX, iconY, iconColor);

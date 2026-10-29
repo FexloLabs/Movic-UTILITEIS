@@ -41,10 +41,23 @@ public class GlyphAtlasBuffer {
     public static final Font FONT_POPUP_TITLE = createFont(Font.BOLD, 14f);
     public static final Font FONT_BRAND = createFont(Font.BOLD, 17f);
     public static final Font FONT_BRAND_BADGE = createFont(Font.BOLD, 9.5f);
+    public static final Font FONT_ELITE_BRAND = createEliteFont(Font.BOLD, 15.5f);
+    public static final Font FONT_ELITE_DLC = createEliteFont(Font.BOLD, 9.5f);
 
     private static Font createFont(int style, float size) {
         Font f = new Font("Segoe UI", style, (int) size);
         return f.deriveFont(style, size);
+    }
+
+    private static Font createEliteFont(int style, float size) {
+        String[] preferred = {"Bahnschrift", "Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI", "Century Gothic", "Arial"};
+        for (String name : preferred) {
+            Font f = new Font(name, style, (int) size);
+            if (!f.getFamily().equalsIgnoreCase("Dialog")) {
+                return f.deriveFont(style, size);
+            }
+        }
+        return new Font(Font.SANS_SERIF, style, (int) size).deriveFont(style, size);
     }
 
     public GlyphAtlasBuffer(String name, int logicalW, int logicalH) {
@@ -200,6 +213,55 @@ public class GlyphAtlasBuffer {
         g.draw(new Line2D.Float(x + 9.4f, y + 9.4f, x + 1.0f, y + 1.0f));
         g.draw(new Line2D.Float(x + 6.4f, y + 9.2f, x + 9.2f, y + 6.4f));
         g.setStroke(old);
+    }
+
+    public static void drawVisualsIcon(Graphics2D g, float x, float y, Color color) {
+        g.setColor(color);
+        Stroke old = g.getStroke();
+        g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        Path2D.Float eye = new Path2D.Float();
+        eye.moveTo(x + 0.5f, y + 5.0f);
+        eye.curveTo(x + 3.0f, y + 1.2f, x + 7.5f, y + 1.2f, x + 10.0f, y + 5.0f);
+        eye.curveTo(x + 7.5f, y + 8.8f, x + 3.0f, y + 8.8f, x + 0.5f, y + 5.0f);
+        eye.closePath();
+        g.draw(eye);
+        g.draw(new Ellipse2D.Float(x + 3.6f, y + 3.4f, 3.3f, 3.3f));
+        g.setStroke(old);
+    }
+
+    public static void drawEliteHeader(Graphics2D g, float x, float y) {
+        g.setFont(FONT_ELITE_BRAND);
+        String name = "Movic";
+        int nameW = g.getFontMetrics().stringWidth(name);
+
+        // Мягкое свечение текста / bloom
+        g.setColor(new Color(210, 222, 248, 30));
+        g.drawString(name, x + 0.5f, y + 0.5f);
+        g.drawString(name, x - 0.5f, y - 0.5f);
+
+        // Основной текст Movic (платиновый серебристый)
+        g.setColor(new Color(248, 250, 255));
+        g.drawString(name, x, y);
+
+        // Элитный бейдж "DLC" в единой серебряной палитре
+        g.setFont(FONT_ELITE_DLC);
+        String dlc = "DLC";
+        int dlcW = g.getFontMetrics().stringWidth(dlc);
+        float boxX = x + nameW + 5.5f;
+        float boxY = y - 11f;
+        float boxW = dlcW + 8f;
+        float boxH = 13.5f;
+
+        // Подложка бейджа с тонкой серебряной рамкой
+        g.setColor(new Color(255, 255, 255, 18));
+        g.fill(new RoundRectangle2D.Float(boxX, boxY, boxW, boxH, 4f, 4f));
+        g.setColor(new Color(205, 218, 242, 85));
+        g.setStroke(new BasicStroke(0.9f));
+        g.draw(new RoundRectangle2D.Float(boxX, boxY, boxW, boxH, 4f, 4f));
+
+        // Текст DLC
+        g.setColor(new Color(225, 235, 252));
+        g.drawString(dlc, boxX + 4f, boxY + 10f);
     }
 
     public static void drawMiscIcon(Graphics2D g, float x, float y, Color color) {

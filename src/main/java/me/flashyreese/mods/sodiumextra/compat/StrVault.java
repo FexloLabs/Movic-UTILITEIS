@@ -70,6 +70,14 @@ public final class StrVault {
     private static final int[] _TITLE = {10343,51606,60314,36282,44965};
     public static String TITLE() { return d(_TITLE, 101); }
 
+    // "MovicDLC" (Элитный заголовок слева сверху)
+    private static final int[] _TITLE_DLC = {26123,34778,42454,50166,57833,4029,11704,19360};
+    public static String TITLE_DLC() { return d(_TITLE_DLC, 2001); }
+
+    // "Visuals" (Вкладка Visuals)
+    private static final int[] _CAT_VISUALS = {25993,33861,42570,49267,57970,3084,11806};
+    public static String CAT_VISUALS() { return d(_CAT_VISUALS, 2038); }
+
     // "Misc" (Вкладка Misc)
     private static final int[] _CAT_MISC = {12270,52793,60470,35353};
     public static String CAT_MISC() { return d(_CAT_MISC, 138); }
