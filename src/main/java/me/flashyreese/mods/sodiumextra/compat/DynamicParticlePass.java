@@ -233,14 +233,14 @@ public final class DynamicParticlePass {
         }
     }
 
-    // === 1. ДУШИ (ПОЛНОСТЬЮ БЕЗ КРУГОВ / ДИСКОВ) ===
+    // === 1. ДУШИ (ТОЧНЫЙ АЛГОРИТМ ИЗ CELESTIAL SOURCE: 60-ГРАДУСНЫЕ ОРБИТАЛЬНЫЕ ДУГИ) ===
     private static void renderSouls(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                    float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
-        int count = RenderConfiguration.soulCount;
+        int count = RenderConfiguration.soulCount; // В Celestial по умолчанию 4
         float speed = RenderConfiguration.soulSpeed;
         float scale = RenderConfiguration.soulSize;
-        double baseRadius = (w * 0.75 + 0.35) * scale;
+        double radius = (w * 0.75 + 0.25) * scale;
         double centerRelY = relY + h * 0.5;
 
         int baseCol = RenderConfiguration.getTargetEspColor(RenderConfiguration.TargetEspMode.SOULS, time);
@@ -248,65 +248,63 @@ public final class DynamicParticlePass {
         int bg = (baseCol >> 8) & 0xFF;
         int bb = baseCol & 0xFF;
 
+        int segCount = 14; // Точное число сегментов хвоста из Celestial (var15 = 14)
+        double trailSpan = Math.toRadians(60.0); // Точная дуга хвоста из Celestial (60 градусов)
+        double dAngle = trailSpan / segCount;
+        double rotSpeed = time * speed * 2.8;
+
         for (int i = 0; i < count; i++) {
-            double phase = (2.0 * Math.PI * i) / count;
-            double curAngle = time * speed * 2.3 + phase;
-            double curR = baseRadius * (1.0 + 0.12 * Math.sin(time * 3.2 + i * 1.7));
-            double curYOff = Math.sin(curAngle * 1.5 + i * 1.1) * (h * 0.36);
+            double phase = i * (Math.PI * 2.0 / count);
+            double yPhase = time * 2.2 + i * 15.0;
 
-            float curSx = relX + (float) (Math.cos(curAngle) * curR);
-            float curSy = (float) (centerRelY + curYOff);
-            float curSz = relZ + (float) (Math.sin(curAngle) * curR);
-
-            // Изящный шелковый шлейф кометы с плавным сужением к острию (32 точки)
-            int trailPoints = 32;
-            float prevSx = curSx, prevSy = curSy, prevSz = curSz;
-            float prevW = 0.085f * scale;
-            float prevAlpha = fade;
+            // Вычисляем точки ленты от хвоста (seg = 0) к голове (seg = segCount)
+            float prevSx = 0, prevSy = 0, prevSz = 0;
+            float prevW = 0, prevAlpha = 0;
             Vector3f prevSide = right;
 
-            for (int seg = 1; seg <= trailPoints; seg++) {
-                double pastTime = time - seg * (0.024 / Math.max(0.5, speed));
-                double pastAngle = pastTime * speed * 2.3 + phase;
-                double pastR = baseRadius * (1.0 + 0.12 * Math.sin(pastTime * 3.2 + i * 1.7));
-                double pastYOff = Math.sin(pastAngle * 1.5 + i * 1.1) * (h * 0.36);
+            for (int seg = 0; seg <= segCount; seg++) {
+                double segOffset = seg * dAngle;
+                double curAngle = rotSpeed + phase + segOffset;
 
-                float segSx = relX + (float) (Math.cos(pastAngle) * pastR);
-                float segSy = (float) (centerRelY + pastYOff);
-                float segSz = relZ + (float) (Math.sin(pastAngle) * pastR);
+                float curSx = relX + (float) (radius * Math.cos(curAngle));
+                float curSy = (float) (centerRelY + Math.sin(yPhase + segOffset + i) * (h * 0.35));
+                float curSz = relZ + (float) (radius * Math.sin(curAngle));
 
-                float segPct = 1.0f - (float) seg / (float) trailPoints;
-                // Нелинейное утончение к кончику шлейфа
-                float segW = (float) Math.pow(segPct, 1.5) * 0.085f * scale;
-                float segAlpha = fade * (float) Math.pow(segPct, 1.1);
+                float segProgress = (float) seg / (float) segCount; // 0.0 у хвоста, 1.0 у головы
+                float curW = (0.02f + 0.065f * segProgress) * scale;
+                float curAlpha = fade * (0.05f + 0.95f * (float) Math.pow(segProgress, 1.4));
 
-                float segDx = segSx - prevSx, segDy = segSy - prevSy, segDz = segSz - prevSz;
-                Vector3f segDir = new Vector3f(segDx, segDy, segDz);
-                Vector3f toCam = new Vector3f(segSx, segSy, segSz).negate();
-                Vector3f side = new Vector3f(segDir).cross(toCam).normalize();
-                if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
+                Vector3f side = right;
+                if (seg > 0) {
+                    float dx = curSx - prevSx, dy = curSy - prevSy, dz = curSz - prevSz;
+                    Vector3f dir = new Vector3f(dx, dy, dz);
+                    Vector3f toCam = new Vector3f(curSx, curSy, curSz).negate();
+                    side = new Vector3f(dir).cross(toCam).normalize();
+                    if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
 
-                // Цветовой градиент: от ослепительного белоснежного острия к выбранному цвету
-                int rCol = (int) Math.min(255, br + (255 - br) * segPct * 0.6f);
-                int gCol = (int) Math.min(255, bg + (255 - bg) * segPct * 0.6f);
-                int bCol = (int) Math.min(255, bb + (255 - bb) * segPct * 0.6f);
+                    // Цветовой градиент: от цвета души к белоснежному кончику головы
+                    int rCol = (int) Math.min(255, br + (255 - br) * segProgress * 0.5f);
+                    int gCol = (int) Math.min(255, bg + (255 - bg) * segProgress * 0.5f);
+                    int bCol = (int) Math.min(255, bb + (255 - bb) * segProgress * 0.5f);
 
-                drawSoftRibbonSegment(vc, entry, prevSx, prevSy, prevSz, segSx, segSy, segSz,
-                        prevSide, side, prevW, segW, rCol, gCol, bCol, prevAlpha, segAlpha);
+                    drawSoftRibbonSegment(vc, entry, prevSx, prevSy, prevSz, curSx, curSy, curSz,
+                            prevSide, side, prevW, curW, rCol, gCol, bCol, prevAlpha, curAlpha);
+                }
 
-                prevSx = segSx;
-                prevSy = segSy;
-                prevSz = segSz;
-                prevW = segW;
-                prevAlpha = segAlpha;
+                prevSx = curSx;
+                prevSy = curSy;
+                prevSz = curSz;
+                prevW = curW;
+                prevAlpha = curAlpha;
                 prevSide = side;
-            }
 
-            // НИКАКИХ КРУГЛЫХ СФЕР И ДИСКОВ (drawRadialGlowOrb ПОЛНОСТЬЮ УДАЛЕН)!
-            // На острие кометы только деликатная 4-лучевая алмазная искра
-            float glintLen = 0.12f * scale;
-            float glintThick = 0.014f * scale;
-            drawStarGlint(vc, entry, right, up, curSx, curSy, curSz, glintLen, glintThick, br, bg, bb, fade * 0.85f);
+                // На острие головы (seg == segCount): легкий кристальный блик
+                if (seg == segCount) {
+                    float glintLen = 0.11f * scale;
+                    float glintThick = 0.012f * scale;
+                    drawStarGlint(vc, entry, right, up, curSx, curSy, curSz, glintLen, glintThick, br, bg, bb, fade * 0.85f);
+                }
+            }
         }
     }
 
