@@ -189,11 +189,15 @@ public final class DynamicParticlePass {
             float curSy = (float) (centerRelY + curYOff);
             float curSz = relZ + (float) (Math.sin(curAngle) * curR);
 
-            // Шлейф / Лента души (12 сегментов)
+            // Плавный шелковый шлейф (28 аналитических точек без изломов)
+            int trailPoints = 28;
             float prevSx = curSx, prevSy = curSy, prevSz = curSz;
-            float prevW = 0.13f * scale;
-            for (int seg = 1; seg <= 12; seg++) {
-                double pastTime = time - seg * (0.038 / Math.max(0.5, speed));
+            float prevW = 0.15f * scale;
+            float prevAlpha = fade;
+            Vector3f prevSide = right;
+
+            for (int seg = 1; seg <= trailPoints; seg++) {
+                double pastTime = time - seg * (0.026 / Math.max(0.5, speed));
                 double pastAngle = pastTime * speed * 2.3 + phase;
                 double pastR = baseRadius * (1.0 + 0.12 * Math.sin(pastTime * 3.2 + i * 1.7));
                 double pastYOff = Math.sin(pastAngle * 1.5 + i * 1.1) * (h * 0.36);
@@ -202,36 +206,45 @@ public final class DynamicParticlePass {
                 float segSy = (float) (centerRelY + pastYOff);
                 float segSz = relZ + (float) (Math.sin(pastAngle) * pastR);
 
-                float segPct = 1.0f - (float) seg / 12.0f;
-                float segW = (0.02f + 0.11f * segPct) * scale;
-                int segAlpha = (int) (190.0f * segPct * fade);
+                float segPct = 1.0f - (float) seg / (float) trailPoints;
+                float segW = (0.005f + 0.14f * segPct * segPct) * scale;
+                float segAlpha = fade * segPct;
 
                 float segDx = segSx - prevSx, segDy = segSy - prevSy, segDz = segSz - prevSz;
                 Vector3f segDir = new Vector3f(segDx, segDy, segDz);
-                Vector3f toCam = new Vector3f(prevSx, prevSy, prevSz).negate();
+                Vector3f toCam = new Vector3f(segSx, segSy, segSz).negate();
                 Vector3f side = new Vector3f(segDir).cross(toCam).normalize();
                 if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
 
-                int rCol = (int) (50 + 180 * (1f - segPct));
+                // Градиент от неонового циана к космическому фиолетовому
+                int rCol = (int) (20 + 175 * (1f - segPct));
                 int gCol = (int) (190 + 65 * segPct);
                 int bCol = 255;
-                int col = (segAlpha << 24) | (rCol << 16) | (gCol << 8) | bCol;
 
-                vc.vertex(entry, prevSx - side.x * prevW, prevSy - side.y * prevW, prevSz - side.z * prevW).color(col);
-                vc.vertex(entry, prevSx + side.x * prevW, prevSy + side.y * prevW, prevSz + side.z * prevW).color(col);
-                vc.vertex(entry, segSx + side.x * segW, segSy + side.y * segW, segSz + side.z * segW).color(col);
-                vc.vertex(entry, segSx - side.x * segW, segSy - side.y * segW, segSz - side.z * segW).color(col);
+                drawSoftRibbonSegment(vc, entry, prevSx, prevSy, prevSz, segSx, segSy, segSz,
+                        prevSide, side, prevW, segW, rCol, gCol, bCol, prevAlpha, segAlpha);
 
                 prevSx = segSx;
                 prevSy = segSy;
                 prevSz = segSz;
                 prevW = segW;
+                prevAlpha = segAlpha;
+                prevSide = side;
             }
 
-            // Голова души (многослойное аддитивное сияние)
-            drawBillboardQuad(vc, entry, right, up, curSx, curSy, curSz, 0.08f * scale, 0.08f * scale, 255, 255, 255, (int) (255 * fade));
-            drawBillboardQuad(vc, entry, right, up, curSx, curSy, curSz, 0.22f * scale, 0.22f * scale, 0, 230, 255, (int) (155 * fade));
-            drawBillboardQuad(vc, entry, right, up, curSx, curSy, curSz, 0.45f * scale, 0.45f * scale, 170, 80, 255, (int) (75 * fade));
+            // Голова души: идеально круглые мягкие световые сферы (без прямых углов)
+            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.04f * scale, 0.18f * scale, 0, 235, 255, fade);
+            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.12f * scale, 0.46f * scale, 175, 75, 255, fade * 0.65f);
+
+            // Миниатюрные светящиеся частицы-спутники вокруг головы
+            for (int wIdx = 0; wIdx < 3; wIdx++) {
+                double wAngle = time * 7.5 + wIdx * (Math.PI * 2.0 / 3.0);
+                float wDist = 0.13f * scale;
+                float wx = curSx + (right.x * (float) Math.cos(wAngle) + up.x * (float) Math.sin(wAngle)) * wDist;
+                float wy = curSy + (right.y * (float) Math.cos(wAngle) + up.y * (float) Math.sin(wAngle)) * wDist;
+                float wz = curSz + (right.z * (float) Math.cos(wAngle) + up.z * (float) Math.sin(wAngle)) * wDist;
+                drawRadialGlowOrb(vc, entry, right, up, wx, wy, wz, 0.015f * scale, 0.07f * scale, 220, 245, 255, fade * 0.8f);
+            }
         }
     }
 
@@ -259,16 +272,43 @@ public final class DynamicParticlePass {
             float sparkAlpha = fade * fadeIn * fadeOut;
             if (sparkAlpha <= 0.005f) continue;
 
-            float s = 0.05f + 0.025f * (float) Math.sin(time * 9.0 + i * 2.0);
-            int aCore = (int) (245 * sparkAlpha);
-            int aGlow = (int) (75 * sparkAlpha);
+            float s = 0.07f + 0.035f * (float) Math.sin(time * 9.0 + i * 2.0);
 
-            int cr = (seed > 0.4) ? 255 : 80;
-            int cg = (seed > 0.4) ? 215 : 230;
-            int cb = (seed > 0.4) ? 70 : 255;
+            int cr = (seed > 0.35) ? 255 : 60;
+            int cg = (seed > 0.35) ? 210 : 230;
+            int cb = (seed > 0.35) ? 75 : 255;
 
-            drawBillboardQuad(vc, entry, right, up, px, py, pz, s, s, 255, 255, 240, aCore);
-            drawBillboardQuad(vc, entry, right, up, px, py, pz, s * 2.8f, s * 2.8f, cr, cg, cb, aGlow);
+            // След движения частицы (motion blur trail)
+            double angSpeed = (seed > 0.5 ? 1 : -1) * 2.6 * Math.PI / cycle + 1.5;
+            float vx = (float) (-Math.sin(angle) * r * angSpeed);
+            float vy = (float) ((h + 0.4) / cycle);
+            float vz = (float) (Math.cos(angle) * r * angSpeed);
+            float vLen = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+
+            if (vLen > 1e-4f) {
+                float nvx = vx / vLen, nvy = vy / vLen, nvz = vz / vLen;
+                float trailLen = 0.09f * Math.max(0.6f, speed);
+                float tailX = px - nvx * trailLen;
+                float tailY = py - nvy * trailLen;
+                float tailZ = pz - nvz * trailLen;
+
+                Vector3f toCam = new Vector3f(px, py, pz).negate();
+                Vector3f side = new Vector3f(nvx, nvy, nvz).cross(toCam).normalize();
+                if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
+
+                float hw = 0.022f * s;
+                int aHead = (int) (180 * sparkAlpha);
+                int colHead = (aHead << 24) | (cr << 16) | (cg << 8) | cb;
+                int colTail = (0 << 24) | (cr << 16) | (cg << 8) | cb;
+
+                vc.vertex(entry, px - side.x * hw, py - side.y * hw, pz - side.z * hw).color(colHead);
+                vc.vertex(entry, px + side.x * hw, py + side.y * hw, pz + side.z * hw).color(colHead);
+                vc.vertex(entry, tailX, tailY, tailZ).color(colTail);
+                vc.vertex(entry, tailX, tailY, tailZ).color(colTail);
+            }
+
+            // Мягкая радиальная искра (полностью без квадратных углов)
+            drawRadialGlowOrb(vc, entry, right, up, px, py, pz, 0.02f * s, 0.13f * s, cr, cg, cb, sparkAlpha);
         }
     }
 
@@ -281,97 +321,221 @@ public final class DynamicParticlePass {
         double osc = 0.5 + 0.5 * Math.sin(time * speed * 2.2);
         float ringY = relY + 0.1f + (float) (osc * (h - 0.2));
         double rotAngle = time * speed * 1.6;
-        float radius = (w * 0.85f + 0.25f) * size;
+        float outerSize = (w * 1.7f + 0.5f) * size;
+        float cornerR = 0.28f * size;
 
-        float[] cx = new float[4];
-        float[] cz = new float[4];
-        for (int k = 0; k < 4; k++) {
-            double a = rotAngle + k * (Math.PI / 2.0);
-            cx[k] = relX + (float) (Math.cos(a) * radius);
-            cz[k] = relZ + (float) (Math.sin(a) * radius);
-        }
+        float[] cx = new float[20];
+        float[] cz = new float[20];
+        getRoundedSquarePoints(relX, relZ, outerSize, cornerR, rotAngle, cx, cz);
 
-        float halfThick = 0.026f;
-        int edgeAlpha = (int) (225 * fade);
-        int edgeColor = (edgeAlpha << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF; // Неоновый циан
-        int glowAlpha = (int) (55 * fade);
-        int glowColor = (glowAlpha << 24) | (0x7C << 16) | (0x4D << 8) | 0xFF; // Фиолетовое свечение
+        float laserH = 0.15f;
+        float halfLaserH = laserH * 0.5f;
 
-        for (int k = 0; k < 4; k++) {
-            int next = (k + 1) % 4;
-            float x1 = cx[k], z1 = cz[k];
-            float x2 = cx[next], z2 = cz[next];
-            float dx = x2 - x1, dz = z2 - z1;
+        // 1. Вертикальная голографическая лазерная полоса с мягким затуханием вверх и вниз
+        for (int k = 0; k < 20; k++) {
+            int next = (k + 1) % 20;
+            float x0 = cx[k], z0 = cz[k];
+            float x1 = cx[next], z1 = cz[next];
+
+            float progress = (float) k / 20.0f;
+            float pulse = (float) ((time * speed * 0.75) % 1.0);
+            float d = Math.abs(progress - pulse);
+            if (d > 0.5f) d = 1.0f - d;
+            float boost = 1.0f + 1.3f * Math.max(0f, 1.0f - d * 5.0f);
+
+            int aMid = (int) Math.min(255, 210 * boost * fade);
+            int colMid = (aMid << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF; // Neon Cyan
+            int colEdge = (0 << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
+
+            // Верхняя половина
+            vc.vertex(entry, x0, ringY, z0).color(colMid);
+            vc.vertex(entry, x1, ringY, z1).color(colMid);
+            vc.vertex(entry, x1, ringY + halfLaserH, z1).color(colEdge);
+            vc.vertex(entry, x0, ringY + halfLaserH, z0).color(colEdge);
+
+            // Нижняя половина
+            vc.vertex(entry, x0, ringY - halfLaserH, z0).color(colEdge);
+            vc.vertex(entry, x1, ringY - halfLaserH, z1).color(colEdge);
+            vc.vertex(entry, x1, ringY, z1).color(colMid);
+            vc.vertex(entry, x0, ringY, z0).color(colMid);
+
+            // Горизонтальный мягкий ореол
+            float dx = x1 - x0, dz = z1 - z0;
             float len = (float) Math.sqrt(dx * dx + dz * dz);
-            if (len < 1e-4f) continue;
-            float nx = -dz / len, nz = dx / len;
+            if (len > 1e-4f) {
+                float nx = -dz / len, nz = dx / len;
+                float rimW = 0.045f;
+                vc.vertex(entry, x0 - nx * rimW, ringY, z0 - nz * rimW).color(colEdge);
+                vc.vertex(entry, x1 - nx * rimW, ringY, z1 - nz * rimW).color(colEdge);
+                vc.vertex(entry, x1, ringY, z1).color(colMid);
+                vc.vertex(entry, x0, ringY, z0).color(colMid);
 
-            // Чёткая неоновая линия
-            vc.vertex(entry, x1 - nx * halfThick, ringY, z1 - nz * halfThick).color(edgeColor);
-            vc.vertex(entry, x2 - nx * halfThick, ringY, z2 - nz * halfThick).color(edgeColor);
-            vc.vertex(entry, x2 + nx * halfThick, ringY, z2 + nz * halfThick).color(edgeColor);
-            vc.vertex(entry, x1 + nx * halfThick, ringY, z1 + nz * halfThick).color(edgeColor);
-
-            // Мягкое свечение вокруг линии
-            float gw = halfThick * 3.5f;
-            vc.vertex(entry, x1 - nx * gw, ringY, z1 - nz * gw).color(glowColor);
-            vc.vertex(entry, x2 - nx * gw, ringY, z2 - nz * gw).color(glowColor);
-            vc.vertex(entry, x2 + nx * gw, ringY, z2 + nz * gw).color(glowColor);
-            vc.vertex(entry, x1 + nx * gw, ringY, z1 + nz * gw).color(glowColor);
+                vc.vertex(entry, x0, ringY, z0).color(colMid);
+                vc.vertex(entry, x1, ringY, z1).color(colMid);
+                vc.vertex(entry, x1 + nx * rimW, ringY, z1 + nz * rimW).color(colEdge);
+                vc.vertex(entry, x0 + nx * rimW, ringY, z0 + nz * rimW).color(colEdge);
+            }
         }
 
-        // Голографическая полупрозрачная грань
-        int faceAlpha = (int) (24 * fade);
+        // 2. Голографическое заполнение грани (полупрозрачный щит)
+        int faceAlpha = (int) (22 * fade);
         int faceColor = (faceAlpha << 24) | (0x00 << 16) | (0xB0 << 8) | 0xFF;
-        vc.vertex(entry, cx[0], ringY, cz[0]).color(faceColor);
-        vc.vertex(entry, cx[1], ringY, cz[1]).color(faceColor);
-        vc.vertex(entry, cx[2], ringY, cz[2]).color(faceColor);
-        vc.vertex(entry, cx[3], ringY, cz[3]).color(faceColor);
-
-        // 4 Угловых световых маячка
-        for (int k = 0; k < 4; k++) {
-            drawBillboardQuad(vc, entry, right, up, cx[k], ringY, cz[k], 0.06f, 0.06f, 255, 255, 255, (int) (255 * fade));
-            drawBillboardQuad(vc, entry, right, up, cx[k], ringY, cz[k], 0.18f, 0.18f, 0, 220, 255, (int) (130 * fade));
+        for (int k = 0; k < 18; k++) {
+            vc.vertex(entry, cx[0], ringY, cz[0]).color(faceColor);
+            vc.vertex(entry, cx[0], ringY, cz[0]).color(faceColor);
+            vc.vertex(entry, cx[k + 1], ringY, cz[k + 1]).color(faceColor);
+            vc.vertex(entry, cx[k + 2], ringY, cz[k + 2]).color(faceColor);
         }
 
-        // Внутренний вращающийся ромб
+        // 3. 4 Круглых плазменных световых маяка на углах (индексы 2, 7, 12, 17)
+        int[] cornerIndices = { 2, 7, 12, 17 };
+        for (int idx : cornerIndices) {
+            drawRadialGlowOrb(vc, entry, right, up, cx[idx], ringY, cz[idx], 0.04f * size, 0.22f * size, 0, 230, 255, fade);
+        }
+
+        // 4. Встречно вращающийся внутренний скруглённый ромб
+        float innerSize = outerSize * 0.65f;
+        float[] cx2 = new float[20];
+        float[] cz2 = new float[20];
         double rotAngle2 = -time * speed * 1.3 + Math.PI / 4.0;
-        float radius2 = radius * 0.65f;
         float ringY2 = ringY + (float) Math.sin(time * speed * 3.0) * 0.06f;
-        float[] cx2 = new float[4];
-        float[] cz2 = new float[4];
-        for (int k = 0; k < 4; k++) {
-            double a = rotAngle2 + k * (Math.PI / 2.0);
-            cx2[k] = relX + (float) (Math.cos(a) * radius2);
-            cz2[k] = relZ + (float) (Math.sin(a) * radius2);
-        }
-        int edgeColor2 = ((int) (165 * fade) << 24) | (0xB3 << 16) | (0x88 << 8) | 0xFF;
-        for (int k = 0; k < 4; k++) {
-            int next = (k + 1) % 4;
-            float x1 = cx2[k], z1 = cz2[k];
-            float x2 = cx2[next], z2 = cz2[next];
-            float dx = x2 - x1, dz = z2 - z1;
-            float len = (float) Math.sqrt(dx * dx + dz * dz);
-            if (len < 1e-4f) continue;
-            float nx = -dz / len, nz = dx / len;
-            vc.vertex(entry, x1 - nx * 0.016f, ringY2, z1 - nz * 0.016f).color(edgeColor2);
-            vc.vertex(entry, x2 - nx * 0.016f, ringY2, z2 - nz * 0.016f).color(edgeColor2);
-            vc.vertex(entry, x2 + nx * 0.016f, ringY2, z2 + nz * 0.016f).color(edgeColor2);
-            vc.vertex(entry, x1 + nx * 0.016f, ringY2, z1 + nz * 0.016f).color(edgeColor2);
+        getRoundedSquarePoints(relX, relZ, innerSize, cornerR * 0.65f, rotAngle2, cx2, cz2);
+
+        float innerH = laserH * 0.7f;
+        float halfInnerH = innerH * 0.5f;
+        for (int k = 0; k < 20; k++) {
+            int next = (k + 1) % 20;
+            float x0 = cx2[k], z0 = cz2[k];
+            float x1 = cx2[next], z1 = cz2[next];
+
+            int aInner = (int) (160 * fade);
+            int colInner = (aInner << 24) | (0xB3 << 16) | (0x88 << 8) | 0xFF; // Celestial Lavender
+            int colEdge2 = (0 << 24) | (0xB3 << 16) | (0x88 << 8) | 0xFF;
+
+            vc.vertex(entry, x0, ringY2, z0).color(colInner);
+            vc.vertex(entry, x1, ringY2, z1).color(colInner);
+            vc.vertex(entry, x1, ringY2 + halfInnerH, z1).color(colEdge2);
+            vc.vertex(entry, x0, ringY2 + halfInnerH, z0).color(colEdge2);
+
+            vc.vertex(entry, x0, ringY2 - halfInnerH, z0).color(colEdge2);
+            vc.vertex(entry, x1, ringY2 - halfInnerH, z1).color(colEdge2);
+            vc.vertex(entry, x1, ringY2, z1).color(colInner);
+            vc.vertex(entry, x0, ringY2, z0).color(colInner);
         }
     }
 
-    private static void drawBillboardQuad(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
-                                          float cx, float cy, float cz, float hw, float hh, int r, int g, int b, int a) {
-        int col = (Math.max(0, Math.min(255, a)) << 24)
-                | (Math.max(0, Math.min(255, r)) << 16)
-                | (Math.max(0, Math.min(255, g)) << 8)
-                | Math.max(0, Math.min(255, b));
+    private static void getRoundedSquarePoints(float cx, float cz, float size, float cornerR, double rotAngle, float[] outX, float[] outZ) {
+        float hw = size * 0.5f;
+        float cr = Math.min(cornerR, hw * 0.6f);
+        float straight = hw - cr;
 
-        vc.vertex(entry, cx - right.x * hw - up.x * hh, cy - right.y * hw - up.y * hh, cz - right.z * hw - up.z * hh).color(col);
-        vc.vertex(entry, cx + right.x * hw - up.x * hh, cy + right.y * hw - up.y * hh, cz + right.z * hw - up.z * hh).color(col);
-        vc.vertex(entry, cx + right.x * hw + up.x * hh, cy + right.y * hw + up.y * hh, cz + right.z * hw + up.z * hh).color(col);
-        vc.vertex(entry, cx - right.x * hw + up.x * hh, cy - right.y * hw + up.y * hh, cz - right.z * hw + up.z * hh).color(col);
+        float cosR = (float) Math.cos(rotAngle);
+        float sinR = (float) Math.sin(rotAngle);
+
+        float[] ccX = { straight, -straight, -straight,  straight };
+        float[] ccZ = { straight,  straight, -straight, -straight };
+        float[] baseA = { 0f, (float)(Math.PI * 0.5), (float) Math.PI, (float)(Math.PI * 1.5) };
+
+        int idx = 0;
+        for (int c = 0; c < 4; c++) {
+            for (int s = 0; s < 5; s++) {
+                float a = baseA[c] + s * (float)(Math.PI * 0.5 / 4.0);
+                float lx = ccX[c] + (float) Math.cos(a) * cr;
+                float lz = ccZ[c] + (float) Math.sin(a) * cr;
+
+                outX[idx] = cx + (lx * cosR - lz * sinR);
+                outZ[idx] = cz + (lx * sinR + lz * cosR);
+                idx++;
+            }
+        }
+    }
+
+    private static void drawRadialGlowOrb(VertexConsumer vc, MatrixStack.Entry entry,
+                                          Vector3f right, Vector3f up,
+                                          float cx, float cy, float cz,
+                                          float coreR, float glowR,
+                                          int r, int g, int b, float alpha) {
+        if (alpha <= 0.003f) return;
+        int segments = 16;
+        float step = (float) (2.0 * Math.PI / segments);
+
+        int aCore = (int) (255 * alpha);
+        int colCore = (aCore << 24) | 0xFFFFFF; // Белое горячее ядро
+        int aMid = (int) (200 * alpha);
+        int colMid = (aMid << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int colOuter = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+        for (int i = 0; i < segments; i++) {
+            float a0 = i * step;
+            float a1 = (i + 1) * step;
+
+            float cos0 = (float) Math.cos(a0), sin0 = (float) Math.sin(a0);
+            float cos1 = (float) Math.cos(a1), sin1 = (float) Math.sin(a1);
+
+            float c0x = cx + (right.x * cos0 + up.x * sin0) * coreR;
+            float c0y = cy + (right.y * cos0 + up.y * sin0) * coreR;
+            float c0z = cz + (right.z * cos0 + up.z * sin0) * coreR;
+
+            float c1x = cx + (right.x * cos1 + up.x * sin1) * coreR;
+            float c1y = cy + (right.y * cos1 + up.y * sin1) * coreR;
+            float c1z = cz + (right.z * cos1 + up.z * sin1) * coreR;
+
+            float g0x = cx + (right.x * cos0 + up.x * sin0) * glowR;
+            float g0y = cy + (right.y * cos0 + up.y * sin0) * glowR;
+            float g0z = cz + (right.z * cos0 + up.z * sin0) * glowR;
+
+            float g1x = cx + (right.x * cos1 + up.x * sin1) * glowR;
+            float g1y = cy + (right.y * cos1 + up.y * sin1) * glowR;
+            float g1z = cz + (right.z * cos1 + up.z * sin1) * glowR;
+
+            // Внутренний сектор (от центра до кольца ядра)
+            vc.vertex(entry, cx, cy, cz).color(colCore);
+            vc.vertex(entry, cx, cy, cz).color(colCore);
+            vc.vertex(entry, c1x, c1y, c1z).color(colMid);
+            vc.vertex(entry, c0x, c0y, c0z).color(colMid);
+
+            // Внешний сектор (от кольца ядра до прозрачной границы блума)
+            vc.vertex(entry, c0x, c0y, c0z).color(colMid);
+            vc.vertex(entry, c1x, c1y, c1z).color(colMid);
+            vc.vertex(entry, g1x, g1y, g1z).color(colOuter);
+            vc.vertex(entry, g0x, g0y, g0z).color(colOuter);
+        }
+    }
+
+    private static void drawSoftRibbonSegment(VertexConsumer vc, MatrixStack.Entry entry,
+                                              float p0x, float p0y, float p0z,
+                                              float p1x, float p1y, float p1z,
+                                              Vector3f side0, Vector3f side1,
+                                              float w0, float w1,
+                                              int r, int g, int b,
+                                              float alpha0, float alpha1) {
+        if (alpha0 <= 0.002f && alpha1 <= 0.002f) return;
+
+        int aCenter0 = (int) (240 * alpha0);
+        int aCenter1 = (int) (240 * alpha1);
+        int colCenter0 = (aCenter0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int colCenter1 = (aCenter1 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+        int colEdge0 = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int colEdge1 = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+        float l0x = p0x - side0.x * w0, l0y = p0y - side0.y * w0, l0z = p0z - side0.z * w0;
+        float r0x = p0x + side0.x * w0, r0y = p0y + side0.y * w0, r0z = p0z + side0.z * w0;
+
+        float l1x = p1x - side1.x * w1, l1y = p1y - side1.y * w1, l1z = p1z - side1.z * w1;
+        float r1x = p1x + side1.x * w1, r1y = p1y + side1.y * w1, r1z = p1z + side1.z * w1;
+
+        // Левое крыло (спадает от центра к левому краю до 0 альфы)
+        vc.vertex(entry, l0x, l0y, l0z).color(colEdge0);
+        vc.vertex(entry, p0x, p0y, p0z).color(colCenter0);
+        vc.vertex(entry, p1x, p1y, p1z).color(colCenter1);
+        vc.vertex(entry, l1x, l1y, l1z).color(colEdge1);
+
+        // Правое крыло (спадает от центра к правому краю до 0 альфы)
+        vc.vertex(entry, p0x, p0y, p0z).color(colCenter0);
+        vc.vertex(entry, r0x, r0y, r0z).color(colEdge0);
+        vc.vertex(entry, r1x, r1y, r1z).color(colEdge1);
+        vc.vertex(entry, p1x, p1y, p1z).color(colCenter1);
     }
 
     // === CLICKGUI SETTINGS RENDERING ===
