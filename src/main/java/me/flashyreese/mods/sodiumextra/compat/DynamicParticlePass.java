@@ -16,7 +16,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -41,6 +40,7 @@ public final class DynamicParticlePass {
         SOUL_SIZE,
         SOUL_COUNT,
         SOUL_SPEED,
+        SPARK_SIZE,
         SPARK_COUNT,
         SPARK_SPEED,
         SQUARE_SIZE,
@@ -51,6 +51,7 @@ public final class DynamicParticlePass {
     private static float animSoulSizePct = -1f;
     private static float animSoulCountPct = -1f;
     private static float animSoulSpeedPct = -1f;
+    private static float animSparkSizePct = -1f;
     private static float animSparkCountPct = -1f;
     private static float animSparkSpeedPct = -1f;
     private static float animSquareSizePct = -1f;
@@ -176,7 +177,7 @@ public final class DynamicParticlePass {
         int count = RenderConfiguration.soulCount;
         float speed = RenderConfiguration.soulSpeed;
         float scale = RenderConfiguration.soulSize;
-        double baseRadius = (w * 0.85 + 0.35) * scale;
+        double baseRadius = (w * 0.75 + 0.35) * scale;
         double centerRelY = relY + h * 0.5;
 
         for (int i = 0; i < count; i++) {
@@ -189,15 +190,15 @@ public final class DynamicParticlePass {
             float curSy = (float) (centerRelY + curYOff);
             float curSz = relZ + (float) (Math.sin(curAngle) * curR);
 
-            // Плавный шелковый шлейф (28 аналитических точек без изломов)
-            int trailPoints = 28;
+            // Изящный шелковый шлейф с плавным утоньшением к острию (32 точки)
+            int trailPoints = 32;
             float prevSx = curSx, prevSy = curSy, prevSz = curSz;
-            float prevW = 0.15f * scale;
+            float prevW = 0.08f * scale;
             float prevAlpha = fade;
             Vector3f prevSide = right;
 
             for (int seg = 1; seg <= trailPoints; seg++) {
-                double pastTime = time - seg * (0.026 / Math.max(0.5, speed));
+                double pastTime = time - seg * (0.024 / Math.max(0.5, speed));
                 double pastAngle = pastTime * speed * 2.3 + phase;
                 double pastR = baseRadius * (1.0 + 0.12 * Math.sin(pastTime * 3.2 + i * 1.7));
                 double pastYOff = Math.sin(pastAngle * 1.5 + i * 1.1) * (h * 0.36);
@@ -207,8 +208,9 @@ public final class DynamicParticlePass {
                 float segSz = relZ + (float) (Math.sin(pastAngle) * pastR);
 
                 float segPct = 1.0f - (float) seg / (float) trailPoints;
-                float segW = (0.005f + 0.14f * segPct * segPct) * scale;
-                float segAlpha = fade * segPct;
+                // Нелинейное утончение к кончику шлейфа (плавный конус без резких скачков)
+                float segW = (float) Math.pow(segPct, 1.6) * 0.08f * scale;
+                float segAlpha = fade * (float) Math.pow(segPct, 1.2);
 
                 float segDx = segSx - prevSx, segDy = segSy - prevSy, segDz = segSz - prevSz;
                 Vector3f segDir = new Vector3f(segDx, segDy, segDz);
@@ -216,9 +218,9 @@ public final class DynamicParticlePass {
                 Vector3f side = new Vector3f(segDir).cross(toCam).normalize();
                 if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
 
-                // Градиент от неонового циана к космическому фиолетовому
-                int rCol = (int) (20 + 175 * (1f - segPct));
-                int gCol = (int) (190 + 65 * segPct);
+                // Цветовой градиент: от бело-бирюзового ядра к эфирному фиолетово-розовому хвосту
+                int rCol = (int) (40 + 190 * (1f - segPct));
+                int gCol = (int) (140 + 115 * segPct);
                 int bCol = 255;
 
                 drawSoftRibbonSegment(vc, entry, prevSx, prevSy, prevSz, segSx, segSy, segSz,
@@ -232,18 +234,23 @@ public final class DynamicParticlePass {
                 prevSide = side;
             }
 
-            // Голова души: идеально круглые мягкие световые сферы (без прямых углов)
-            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.04f * scale, 0.18f * scale, 0, 235, 255, fade);
-            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.12f * scale, 0.46f * scale, 175, 75, 255, fade * 0.65f);
+            // Голова духа: миниатюрное яркое ядро + мягкий деликатный ореол (без гигантских сплошных кругов)
+            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.02f * scale, 0.16f * scale, 175, 75, 255, fade * 0.8f);
+            drawRadialGlowOrb(vc, entry, right, up, curSx, curSy, curSz, 0.01f * scale, 0.05f * scale, 220, 245, 255, fade);
 
-            // Миниатюрные светящиеся частицы-спутники вокруг головы
+            // 4-лучевая алмазная звезда (Lens Flare Glint) в центре духа
+            float glintLen = 0.18f * scale;
+            float glintThick = 0.018f * scale;
+            drawStarGlint(vc, entry, right, up, curSx, curSy, curSz, glintLen, glintThick, 180, 140, 255, fade * 0.85f);
+
+            // Крошечные мерцающие искры-спутники вокруг духа
             for (int wIdx = 0; wIdx < 3; wIdx++) {
-                double wAngle = time * 7.5 + wIdx * (Math.PI * 2.0 / 3.0);
-                float wDist = 0.13f * scale;
+                double wAngle = time * 6.0 + wIdx * (Math.PI * 2.0 / 3.0);
+                float wDist = 0.09f * scale;
                 float wx = curSx + (right.x * (float) Math.cos(wAngle) + up.x * (float) Math.sin(wAngle)) * wDist;
                 float wy = curSy + (right.y * (float) Math.cos(wAngle) + up.y * (float) Math.sin(wAngle)) * wDist;
                 float wz = curSz + (right.z * (float) Math.cos(wAngle) + up.z * (float) Math.sin(wAngle)) * wDist;
-                drawRadialGlowOrb(vc, entry, right, up, wx, wy, wz, 0.015f * scale, 0.07f * scale, 220, 245, 255, fade * 0.8f);
+                drawStarGlint(vc, entry, right, up, wx, wy, wz, 0.04f * scale, 0.007f * scale, 210, 240, 255, fade * 0.7f);
             }
         }
     }
@@ -253,6 +260,7 @@ public final class DynamicParticlePass {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
         int count = RenderConfiguration.sparkCount;
         float speed = RenderConfiguration.sparkSpeed;
+        float scale = RenderConfiguration.sparkSize;
 
         for (int i = 0; i < count; i++) {
             double seed = ((i * 127.1) % 1.0 + 1.0) % 1.0;
@@ -272,13 +280,14 @@ public final class DynamicParticlePass {
             float sparkAlpha = fade * fadeIn * fadeOut;
             if (sparkAlpha <= 0.005f) continue;
 
-            float s = 0.07f + 0.035f * (float) Math.sin(time * 9.0 + i * 2.0);
+            float s = (0.055f + 0.025f * (float) Math.sin(time * 8.0 + i * 2.5)) * scale;
 
+            // Золотисто-янтарные и неоново-голубые магические искры
             int cr = (seed > 0.35) ? 255 : 60;
-            int cg = (seed > 0.35) ? 210 : 230;
-            int cb = (seed > 0.35) ? 75 : 255;
+            int cg = (seed > 0.35) ? 205 : 230;
+            int cb = (seed > 0.35) ? 60 : 255;
 
-            // След движения частицы (motion blur trail)
+            // След движения частицы (motion blur streak)
             double angSpeed = (seed > 0.5 ? 1 : -1) * 2.6 * Math.PI / cycle + 1.5;
             float vx = (float) (-Math.sin(angle) * r * angSpeed);
             float vy = (float) ((h + 0.4) / cycle);
@@ -287,7 +296,7 @@ public final class DynamicParticlePass {
 
             if (vLen > 1e-4f) {
                 float nvx = vx / vLen, nvy = vy / vLen, nvz = vz / vLen;
-                float trailLen = 0.09f * Math.max(0.6f, speed);
+                float trailLen = 0.08f * Math.max(0.6f, speed) * scale;
                 float tailX = px - nvx * trailLen;
                 float tailY = py - nvy * trailLen;
                 float tailZ = pz - nvz * trailLen;
@@ -296,8 +305,8 @@ public final class DynamicParticlePass {
                 Vector3f side = new Vector3f(nvx, nvy, nvz).cross(toCam).normalize();
                 if (Float.isNaN(side.x) || Float.isInfinite(side.x)) side = right;
 
-                float hw = 0.022f * s;
-                int aHead = (int) (180 * sparkAlpha);
+                float hw = 0.018f * s;
+                int aHead = (int) (200 * sparkAlpha);
                 int colHead = (aHead << 24) | (cr << 16) | (cg << 8) | cb;
                 int colTail = (0 << 24) | (cr << 16) | (cg << 8) | cb;
 
@@ -307,8 +316,13 @@ public final class DynamicParticlePass {
                 vc.vertex(entry, tailX, tailY, tailZ).color(colTail);
             }
 
-            // Мягкая радиальная искра (полностью без квадратных углов)
-            drawRadialGlowOrb(vc, entry, right, up, px, py, pz, 0.02f * s, 0.13f * s, cr, cg, cb, sparkAlpha);
+            // Мягкое радиальное свечение
+            drawRadialGlowOrb(vc, entry, right, up, px, py, pz, 0.012f * s, 0.09f * s, cr, cg, cb, sparkAlpha * 0.75f);
+
+            // Кристальный алмазный блеск при мерцании
+            float glintLen = 0.08f * s;
+            float glintThick = 0.012f * s;
+            drawStarGlint(vc, entry, right, up, px, py, pz, glintLen, glintThick, cr, cg, cb, sparkAlpha * 0.85f);
         }
     }
 
@@ -320,51 +334,51 @@ public final class DynamicParticlePass {
 
         double osc = 0.5 + 0.5 * Math.sin(time * speed * 2.2);
         float ringY = relY + 0.1f + (float) (osc * (h - 0.2));
-        double rotAngle = time * speed * 1.6;
-        float outerSize = (w * 1.7f + 0.5f) * size;
-        float cornerR = 0.28f * size;
+        double rotAngle = time * speed * 1.5;
+        float outerSize = (w * 1.6f + 0.45f) * size;
+        float cornerR = 0.22f * size;
 
         float[] cx = new float[20];
         float[] cz = new float[20];
         getRoundedSquarePoints(relX, relZ, outerSize, cornerR, rotAngle, cx, cz);
 
-        float laserH = 0.15f;
+        float laserH = 0.14f * size;
         float halfLaserH = laserH * 0.5f;
 
-        // 1. Вертикальная голографическая лазерная полоса с мягким затуханием вверх и вниз
+        // 1. Основное внешнее лазерное кольцо (неоновый циан с мягким вертикальным градиентом)
         for (int k = 0; k < 20; k++) {
             int next = (k + 1) % 20;
             float x0 = cx[k], z0 = cz[k];
             float x1 = cx[next], z1 = cz[next];
 
             float progress = (float) k / 20.0f;
-            float pulse = (float) ((time * speed * 0.75) % 1.0);
+            float pulse = (float) ((time * speed * 0.8) % 1.0);
             float d = Math.abs(progress - pulse);
             if (d > 0.5f) d = 1.0f - d;
-            float boost = 1.0f + 1.3f * Math.max(0f, 1.0f - d * 5.0f);
+            float boost = 1.0f + 1.2f * Math.max(0f, 1.0f - d * 5.0f);
 
-            int aMid = (int) Math.min(255, 210 * boost * fade);
+            int aMid = (int) Math.min(255, 190 * boost * fade);
             int colMid = (aMid << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF; // Neon Cyan
             int colEdge = (0 << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
 
-            // Верхняя половина
+            // Верхняя половина лазерной полосы
             vc.vertex(entry, x0, ringY, z0).color(colMid);
             vc.vertex(entry, x1, ringY, z1).color(colMid);
             vc.vertex(entry, x1, ringY + halfLaserH, z1).color(colEdge);
             vc.vertex(entry, x0, ringY + halfLaserH, z0).color(colEdge);
 
-            // Нижняя половина
+            // Нижняя половина лазерной полосы
             vc.vertex(entry, x0, ringY - halfLaserH, z0).color(colEdge);
             vc.vertex(entry, x1, ringY - halfLaserH, z1).color(colEdge);
             vc.vertex(entry, x1, ringY, z1).color(colMid);
             vc.vertex(entry, x0, ringY, z0).color(colMid);
 
-            // Горизонтальный мягкий ореол
+            // Горизонтальный деликатный ореол
             float dx = x1 - x0, dz = z1 - z0;
             float len = (float) Math.sqrt(dx * dx + dz * dz);
             if (len > 1e-4f) {
                 float nx = -dz / len, nz = dx / len;
-                float rimW = 0.045f;
+                float rimW = 0.035f * size;
                 vc.vertex(entry, x0 - nx * rimW, ringY, z0 - nz * rimW).color(colEdge);
                 vc.vertex(entry, x1 - nx * rimW, ringY, z1 - nz * rimW).color(colEdge);
                 vc.vertex(entry, x1, ringY, z1).color(colMid);
@@ -377,40 +391,54 @@ public final class DynamicParticlePass {
             }
         }
 
-        // 2. Голографическое заполнение грани (полупрозрачный щит)
-        int faceAlpha = (int) (22 * fade);
-        int faceColor = (faceAlpha << 24) | (0x00 << 16) | (0xB0 << 8) | 0xFF;
-        for (int k = 0; k < 18; k++) {
-            vc.vertex(entry, cx[0], ringY, cz[0]).color(faceColor);
-            vc.vertex(entry, cx[0], ringY, cz[0]).color(faceColor);
-            vc.vertex(entry, cx[k + 1], ringY, cz[k + 1]).color(faceColor);
-            vc.vertex(entry, cx[k + 2], ringY, cz[k + 2]).color(faceColor);
-        }
-
-        // 3. 4 Круглых плазменных световых маяка на углах (индексы 2, 7, 12, 17)
+        // 2. Угловые кристаллы и 4-лучевые вспышки (вместо неуклюжих гигантских шаров)
         int[] cornerIndices = { 2, 7, 12, 17 };
         for (int idx : cornerIndices) {
-            drawRadialGlowOrb(vc, entry, right, up, cx[idx], ringY, cz[idx], 0.04f * size, 0.22f * size, 0, 230, 255, fade);
+            float cornerX = cx[idx];
+            float cornerZ = cz[idx];
+
+            // Тонкий вертикальный лазерный маячок на углу (высота 0.28)
+            float beamH = 0.14f * size;
+            float beamW = 0.015f * size;
+            int aBeam = (int) (140 * fade);
+            int colBeamMid = (aBeam << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
+            int colBeamEdge = (0 << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
+
+            vc.vertex(entry, cornerX - right.x * beamW, ringY - beamH, cornerZ - right.z * beamW).color(colBeamEdge);
+            vc.vertex(entry, cornerX + right.x * beamW, ringY - beamH, cornerZ + right.z * beamW).color(colBeamEdge);
+            vc.vertex(entry, cornerX + right.x * beamW, ringY, cornerZ + right.z * beamW).color(colBeamMid);
+            vc.vertex(entry, cornerX - right.x * beamW, ringY, cornerZ - right.z * beamW).color(colBeamMid);
+
+            vc.vertex(entry, cornerX - right.x * beamW, ringY, cornerZ - right.z * beamW).color(colBeamMid);
+            vc.vertex(entry, cornerX + right.x * beamW, ringY, cornerZ + right.z * beamW).color(colBeamMid);
+            vc.vertex(entry, cornerX + right.x * beamW, ringY + beamH, cornerZ + right.z * beamW).color(colBeamEdge);
+            vc.vertex(entry, cornerX - right.x * beamW, ringY + beamH, cornerZ - right.z * beamW).color(colBeamEdge);
+
+            // Крошечное точечное ядро угла
+            drawRadialGlowOrb(vc, entry, right, up, cornerX, ringY, cornerZ, 0.012f * size, 0.06f * size, 0, 240, 255, fade * 0.9f);
+
+            // 4-лучевой кристальный блик на углах квадрата
+            drawStarGlint(vc, entry, right, up, cornerX, ringY, cornerZ, 0.14f * size, 0.018f * size, 0, 235, 255, fade * 0.85f);
         }
 
-        // 4. Встречно вращающийся внутренний скруглённый ромб
-        float innerSize = outerSize * 0.65f;
+        // 3. Внутренний встречно вращающийся голографический ромб (второй уровень сканера)
+        float innerSize = outerSize * 0.68f;
         float[] cx2 = new float[20];
         float[] cz2 = new float[20];
-        double rotAngle2 = -time * speed * 1.3 + Math.PI / 4.0;
-        float ringY2 = ringY + (float) Math.sin(time * speed * 3.0) * 0.06f;
-        getRoundedSquarePoints(relX, relZ, innerSize, cornerR * 0.65f, rotAngle2, cx2, cz2);
+        double rotAngle2 = -time * speed * 1.2 + Math.PI / 4.0;
+        float ringY2 = ringY + (float) Math.sin(time * speed * 2.8) * (0.05f * size);
+        getRoundedSquarePoints(relX, relZ, innerSize, cornerR * 0.6f, rotAngle2, cx2, cz2);
 
-        float innerH = laserH * 0.7f;
+        float innerH = laserH * 0.65f;
         float halfInnerH = innerH * 0.5f;
         for (int k = 0; k < 20; k++) {
             int next = (k + 1) % 20;
             float x0 = cx2[k], z0 = cz2[k];
             float x1 = cx2[next], z1 = cz2[next];
 
-            int aInner = (int) (160 * fade);
-            int colInner = (aInner << 24) | (0xB3 << 16) | (0x88 << 8) | 0xFF; // Celestial Lavender
-            int colEdge2 = (0 << 24) | (0xB3 << 16) | (0x88 << 8) | 0xFF;
+            int aInner = (int) (130 * fade);
+            int colInner = (aInner << 24) | (0xB3 << 16) | (0x70 << 8) | 0xFF; // Neon Lavender / Violet
+            int colEdge2 = (0 << 24) | (0xB3 << 16) | (0x70 << 8) | 0xFF;
 
             vc.vertex(entry, x0, ringY2, z0).color(colInner);
             vc.vertex(entry, x1, ringY2, z1).color(colInner);
@@ -422,6 +450,78 @@ public final class DynamicParticlePass {
             vc.vertex(entry, x1, ringY2, z1).color(colInner);
             vc.vertex(entry, x0, ringY2, z0).color(colInner);
         }
+
+        // 4. Тонкие перекрестные лазерные нити (HUD Crosshair), соединяющие противоположные углы
+        int aCross = (int) (45 * fade);
+        int colCrossCenter = (aCross << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
+        int colCrossZero = (0 << 24) | (0x00 << 16) | (0xE5 << 8) | 0xFF;
+        float cW = 0.012f * size;
+        drawLaserBeamLine(vc, entry, cx[2], ringY, cz[2], cx[12], ringY, cz[12], right, cW, colCrossCenter, colCrossZero);
+        drawLaserBeamLine(vc, entry, cx[7], ringY, cz[7], cx[17], ringY, cz[17], right, cW, colCrossCenter, colCrossZero);
+    }
+
+    private static void drawLaserBeamLine(VertexConsumer vc, MatrixStack.Entry entry,
+                                          float x0, float y0, float z0,
+                                          float x1, float y1, float z1,
+                                          Vector3f right, float halfWidth,
+                                          int colCenter, int colEdge) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1e-4f) return;
+
+        float nx = -dz / len * halfWidth;
+        float nz = dx / len * halfWidth;
+
+        vc.vertex(entry, x0 - nx, y0, z0 - nz).color(colEdge);
+        vc.vertex(entry, x1 - nx, y1, z1 - nz).color(colEdge);
+        vc.vertex(entry, x1, y1, z1).color(colCenter);
+        vc.vertex(entry, x0, y0, z0).color(colCenter);
+
+        vc.vertex(entry, x0, y0, z0).color(colCenter);
+        vc.vertex(entry, x1, y1, z1).color(colCenter);
+        vc.vertex(entry, x1 + nx, y1, z1 + nz).color(colEdge);
+        vc.vertex(entry, x0 + nx, y0, z0 + nz).color(colEdge);
+    }
+
+    private static void drawStarGlint(VertexConsumer vc, MatrixStack.Entry entry,
+                                      Vector3f right, Vector3f up,
+                                      float cx, float cy, float cz,
+                                      float rayLen, float rayThick,
+                                      int r, int g, int b, float alpha) {
+        if (alpha <= 0.003f) return;
+        int aCore = (int) Math.min(255, 255 * alpha);
+        int colCore = (aCore << 24) | 0xFFFFFF; // Белоснежный центр
+        int aMid = (int) Math.min(255, 170 * alpha);
+        int colMid = (aMid << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int colEdge = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+
+        // Горизонтальный луч (diamond flare)
+        float hx = right.x * rayLen, hy = right.y * rayLen, hz = right.z * rayLen;
+        float tx = up.x * rayThick, ty = up.y * rayThick, tz = up.z * rayThick;
+
+        vc.vertex(entry, cx - hx, cy - hy, cz - hz).color(colEdge);
+        vc.vertex(entry, cx + tx, cy + ty, cz + tz).color(colMid);
+        vc.vertex(entry, cx, cy, cz).color(colCore);
+        vc.vertex(entry, cx - tx, cy - ty, cz - tz).color(colMid);
+
+        vc.vertex(entry, cx, cy, cz).color(colCore);
+        vc.vertex(entry, cx + tx, cy + ty, cz + tz).color(colMid);
+        vc.vertex(entry, cx + hx, cy + hy, cz + hz).color(colEdge);
+        vc.vertex(entry, cx - tx, cy - ty, cz - tz).color(colMid);
+
+        // Вертикальный луч (diamond flare)
+        float vx = up.x * rayLen, vy = up.y * rayLen, vz = up.z * rayLen;
+        float htx = right.x * rayThick, hty = right.y * rayThick, htz = right.z * rayThick;
+
+        vc.vertex(entry, cx - vx, cy - vy, cz - vz).color(colEdge);
+        vc.vertex(entry, cx + htx, cy + hty, cz + htz).color(colMid);
+        vc.vertex(entry, cx, cy, cz).color(colCore);
+        vc.vertex(entry, cx - htx, cy - hty, cz - htz).color(colMid);
+
+        vc.vertex(entry, cx, cy, cz).color(colCore);
+        vc.vertex(entry, cx + htx, cy + hty, cz + htz).color(colMid);
+        vc.vertex(entry, cx + vx, cy + vy, cz + vz).color(colEdge);
+        vc.vertex(entry, cx - htx, cy - hty, cz - htz).color(colMid);
     }
 
     private static void getRoundedSquarePoints(float cx, float cz, float size, float cornerR, double rotAngle, float[] outX, float[] outZ) {
@@ -456,12 +556,12 @@ public final class DynamicParticlePass {
                                           float coreR, float glowR,
                                           int r, int g, int b, float alpha) {
         if (alpha <= 0.003f) return;
-        int segments = 16;
+        int segments = 24;
         float step = (float) (2.0 * Math.PI / segments);
 
-        int aCore = (int) (255 * alpha);
+        int aCore = (int) Math.min(255, 230 * alpha);
         int colCore = (aCore << 24) | 0xFFFFFF; // Белое горячее ядро
-        int aMid = (int) (200 * alpha);
+        int aMid = (int) Math.min(255, 75 * alpha); // Мягкий деликатный ореол без сплошных резких граней
         int colMid = (aMid << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
         int colOuter = (0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
 
@@ -511,8 +611,8 @@ public final class DynamicParticlePass {
                                               float alpha0, float alpha1) {
         if (alpha0 <= 0.002f && alpha1 <= 0.002f) return;
 
-        int aCenter0 = (int) (240 * alpha0);
-        int aCenter1 = (int) (240 * alpha1);
+        int aCenter0 = (int) (220 * alpha0);
+        int aCenter1 = (int) (220 * alpha1);
         int colCenter0 = (aCenter0 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
         int colCenter1 = (aCenter1 << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
 
@@ -554,6 +654,10 @@ public final class DynamicParticlePass {
         float targetSoulSpeed = (RenderConfiguration.soulSpeed - 0.5f) / (3.0f - 0.5f);
         targetSoulSpeed = Math.max(0f, Math.min(1f, targetSoulSpeed));
         animSoulSpeedPct = (animSoulSpeedPct < 0f) ? targetSoulSpeed : GlyphAtlasBuffer.approach(animSoulSpeedPct, targetSoulSpeed, speed);
+
+        float targetSparkSize = (RenderConfiguration.sparkSize - 0.5f) / (2.5f - 0.5f);
+        targetSparkSize = Math.max(0f, Math.min(1f, targetSparkSize));
+        animSparkSizePct = (animSparkSizePct < 0f) ? targetSparkSize : GlyphAtlasBuffer.approach(animSparkSizePct, targetSparkSize, speed);
 
         float targetSparkCount = (RenderConfiguration.sparkCount - 10f) / (50f - 10f);
         targetSparkCount = Math.max(0f, Math.min(1f, targetSparkCount));
@@ -621,6 +725,9 @@ public final class DynamicParticlePass {
                     String.format(Locale.ROOT, "%.1fx", RenderConfiguration.soulSpeed),
                     animSoulSpeedPct, activeDrag == DraggingSlider.SOUL_SPEED);
         } else if (mode == RenderConfiguration.TargetEspMode.SPARKS) {
+            y = drawSlider(g, rx, rw, y, StrVault.SIZE_LBL(),
+                    String.format(Locale.ROOT, "%.1fx", RenderConfiguration.sparkSize),
+                    animSparkSizePct, activeDrag == DraggingSlider.SPARK_SIZE);
             y = drawSlider(g, rx, rw, y, StrVault.COUNT_LBL(),
                     String.valueOf(RenderConfiguration.sparkCount),
                     animSparkCountPct, activeDrag == DraggingSlider.SPARK_COUNT);
@@ -702,6 +809,8 @@ public final class DynamicParticlePass {
             y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SOUL_SPEED)) return true;
         } else if (mode == RenderConfiguration.TargetEspMode.SPARKS) {
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SPARK_SIZE)) return true;
+            y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SPARK_COUNT)) return true;
             y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SPARK_SPEED)) return true;
@@ -754,6 +863,9 @@ public final class DynamicParticlePass {
             }
             case SOUL_SPEED -> {
                 RenderConfiguration.soulSpeed = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
+            }
+            case SPARK_SIZE -> {
+                RenderConfiguration.sparkSize = Math.round((0.5f + pct * 2.0f) * 10f) / 10f;
             }
             case SPARK_COUNT -> {
                 RenderConfiguration.sparkCount = Math.round(10 + pct * 40f);

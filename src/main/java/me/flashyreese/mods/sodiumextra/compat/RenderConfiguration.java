@@ -174,6 +174,7 @@ public class RenderConfiguration {
     public static volatile float soulSize = 1.0f;
     public static volatile int soulCount = 3;
     public static volatile float soulSpeed = 1.2f;
+    public static volatile float sparkSize = 1.0f;
     public static volatile int sparkCount = 25;
     public static volatile float sparkSpeed = 1.2f;
     public static volatile float squareSize = 1.0f;
@@ -291,6 +292,7 @@ public class RenderConfiguration {
         props.setProperty("tesp.ss", String.format(Locale.ROOT, "%.2f", soulSize));
         props.setProperty("tesp.sc", String.valueOf(soulCount));
         props.setProperty("tesp.sp", String.format(Locale.ROOT, "%.2f", soulSpeed));
+        props.setProperty("tesp.pz", String.format(Locale.ROOT, "%.2f", sparkSize));
         props.setProperty("tesp.pc", String.valueOf(sparkCount));
         props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
         props.setProperty("tesp.qs", String.format(Locale.ROOT, "%.2f", squareSize));
@@ -337,6 +339,9 @@ public class RenderConfiguration {
             } catch (NumberFormatException ignored) {}
             try {
                 soulSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("tesp.sp", "1.2"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                sparkSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.pz", "1.0"))));
             } catch (NumberFormatException ignored) {}
             try {
                 sparkCount = Math.max(10, Math.min(50, Integer.parseInt(props.getProperty("tesp.pc", "25"))));
