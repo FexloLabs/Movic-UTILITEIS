@@ -149,6 +149,10 @@ public class SodiumCompatInitializer implements ClientModInitializer {
             return ActionResult.PASS;
         });
 
+        WorldRenderEvents.START_MAIN.register(context -> {
+            EntityLightTracker.onRenderFrame(MinecraftClient.getInstance());
+        });
+
         WorldRenderEvents.END_MAIN.register(TerrainOcclusionPass::renderWorld);
         WorldRenderEvents.END_MAIN.register(DynamicParticlePass::render);
     }

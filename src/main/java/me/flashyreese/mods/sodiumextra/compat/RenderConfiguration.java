@@ -84,6 +84,20 @@ public class RenderConfiguration {
         }
     }
 
+    public enum AimAssistMode {
+        ASSIST,
+        MAGNET,
+        CAPTURE;
+
+        public String getDisplayName() {
+            return switch (this) {
+                case ASSIST -> StrVault.AIM_MODE_ASSIST();
+                case MAGNET -> StrVault.AIM_MODE_MAGNET();
+                case CAPTURE -> StrVault.AIM_MODE_CAPTURE();
+            };
+        }
+    }
+
     public enum BindMode {
         TOGGLE,
         HOLD;
@@ -125,6 +139,7 @@ public class RenderConfiguration {
                 case "m1" -> StrVault.MOD_LAVA();
                 case "m3" -> StrVault.MOD_TRIGGER();
                 case "m4" -> StrVault.MOD_TARGET_ESP();
+                case "m5" -> StrVault.MOD_AIM_ASSIST();
                 default -> StrVault.MOD_ARRAY();
             };
         }
@@ -135,6 +150,7 @@ public class RenderConfiguration {
                 case "m1" -> StrVault.DESC_LAVA();
                 case "m3" -> StrVault.DESC_TRIGGER();
                 case "m4" -> StrVault.DESC_TARGET_ESP();
+                case "m5" -> StrVault.DESC_AIM_ASSIST();
                 default -> StrVault.DESC_ARRAY();
             };
         }
@@ -165,6 +181,7 @@ public class RenderConfiguration {
     public static Entry NO_LAVA;
     public static Entry ARRAY_LIST;
     public static Entry TRIGGER;
+    public static Entry AIM_ASSIST;
     public static Entry TARGET_ESP;
 
     public static volatile int scanRange = 75;
@@ -172,6 +189,13 @@ public class RenderConfiguration {
     public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
+
+    public static volatile AimAssistMode aimAssistMode = AimAssistMode.ASSIST;
+    public static volatile float aimAssistSpeed = 60.0f;
+    public static volatile float aimAssistFov = 120.0f;
+    public static volatile float aimAssistRange = 4.5f;
+    public static volatile float aimAssistHeight = 0.60f;
+    public static volatile float aimAssistShake = 3.0f;
 
     public static volatile TargetEspMode targetEspMode = TargetEspMode.SOULS;
     public static volatile float soulSize = 1.0f;
@@ -332,6 +356,13 @@ public class RenderConfiguration {
         props.setProperty("cnm", camoName != null ? camoName : "");
         props.setProperty("cds", camoDescription != null ? camoDescription : "");
 
+        props.setProperty("aim.m", aimAssistMode.name());
+        props.setProperty("aim.sp", String.format(Locale.ROOT, "%.2f", aimAssistSpeed));
+        props.setProperty("aim.fov", String.format(Locale.ROOT, "%.2f", aimAssistFov));
+        props.setProperty("aim.rng", String.format(Locale.ROOT, "%.2f", aimAssistRange));
+        props.setProperty("aim.h", String.format(Locale.ROOT, "%.2f", aimAssistHeight));
+        props.setProperty("aim.shk", String.format(Locale.ROOT, "%.2f", aimAssistShake));
+
         props.setProperty("tesp.m", targetEspMode.name());
         props.setProperty("tesp.ss", String.format(Locale.ROOT, "%.2f", soulSize));
         props.setProperty("tesp.sc", String.valueOf(soulCount));
@@ -375,6 +406,28 @@ public class RenderConfiguration {
             }
             hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
             hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
+
+            String aimMStr = props.getProperty("aim.m", AimAssistMode.ASSIST.name());
+            try {
+                aimAssistMode = AimAssistMode.valueOf(aimMStr);
+            } catch (IllegalArgumentException ignored) {
+                aimAssistMode = AimAssistMode.ASSIST;
+            }
+            try {
+                aimAssistSpeed = Math.max(10.0f, Math.min(180.0f, Float.parseFloat(props.getProperty("aim.sp", "60.0"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                aimAssistFov = Math.max(20.0f, Math.min(360.0f, Float.parseFloat(props.getProperty("aim.fov", "120.0"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                aimAssistRange = Math.max(2.0f, Math.min(6.0f, Float.parseFloat(props.getProperty("aim.rng", "4.5"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                aimAssistHeight = Math.max(0.20f, Math.min(0.90f, Float.parseFloat(props.getProperty("aim.h", "0.60"))));
+            } catch (NumberFormatException ignored) {}
+            try {
+                aimAssistShake = Math.max(0.0f, Math.min(10.0f, Float.parseFloat(props.getProperty("aim.shk", "3.0"))));
+            } catch (NumberFormatException ignored) {}
 
             String tespMStr = props.getProperty("tesp.m", TargetEspMode.SOULS.name());
             try {

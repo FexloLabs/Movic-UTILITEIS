@@ -542,7 +542,9 @@ public class VideoOptionsOverlay extends Screen {
             if (selectedModule == RenderConfiguration.FT_ANCIENT) {
                 nextSettingY = TerrainOcclusionPass.drawFtAncientSettings(g, rx, rw, nextSettingY);
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                nextSettingY = DynamicEntityPass.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
+                nextSettingY = DynamicEntityPass.drawTriggerSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
+            } else if (selectedModule == RenderConfiguration.AIM_ASSIST) {
+                nextSettingY = DynamicEntityPass.drawAimAssistSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
             } else if (selectedModule == RenderConfiguration.TARGET_ESP) {
                 nextSettingY = DynamicParticlePass.drawSettings(g, mx, my, rx, rw, nextSettingY, bindPopupModule != null);
             }
@@ -720,8 +722,11 @@ public class VideoOptionsOverlay extends Screen {
                 if (TerrainOcclusionPass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 36f;
             } else if (selectedModule == RenderConfiguration.TRIGGER) {
-                if (DynamicEntityPass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
+                if (DynamicEntityPass.mouseClickedTrigger(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 78f;
+            } else if (selectedModule == RenderConfiguration.AIM_ASSIST) {
+                if (DynamicEntityPass.mouseClickedAimAssist(mx, my, rx, rw, nextSettingY)) return true;
+                nextSettingY = DynamicEntityPass.getAimAssistSettingsHeight(nextSettingY);
             } else if (selectedModule == RenderConfiguration.TARGET_ESP) {
                 if (DynamicParticlePass.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY = DynamicParticlePass.getSettingsHeight(nextSettingY);
@@ -750,7 +755,10 @@ public class VideoOptionsOverlay extends Screen {
         if (selectedModule == RenderConfiguration.FT_ANCIENT && TerrainOcclusionPass.mouseDragged(mx, rx, rw)) {
             return true;
         }
-        if (selectedModule == RenderConfiguration.TRIGGER && DynamicEntityPass.mouseDragged(mx, rx, rw)) {
+        if (selectedModule == RenderConfiguration.TRIGGER && DynamicEntityPass.mouseDraggedTrigger(mx, rx, rw)) {
+            return true;
+        }
+        if (selectedModule == RenderConfiguration.AIM_ASSIST && DynamicEntityPass.mouseDraggedAimAssist(mx, rx, rw)) {
             return true;
         }
         if (selectedModule == RenderConfiguration.TARGET_ESP && DynamicParticlePass.mouseDragged(mx, rx, rw)) {

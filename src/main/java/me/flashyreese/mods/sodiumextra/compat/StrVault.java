@@ -266,8 +266,8 @@ public final class StrVault {
     public static String SPEED_LBL() { return d(_SPEED_LBL, 3008); }
 
     // "Скорость подъёма"
-    private static final int[] _UP_SPEED_LBL = {27191,35807,43470,53135,60900,1000,8678,18431,25006,39842,47446,57171,64824,4880,12640,22299};
-    public static String UP_SPEED_LBL() { return d(_UP_SPEED_LBL, 3009); }
+    private static final int[] _UP_SPEED_LBL = {61227,3779,11474,19091,26872,34548,42234,49891,58546,7870,15434,23119,30756,38412,46204,53767};
+    public static String UP_SPEED_LBL() { return d(_UP_SPEED_LBL, 3013); }
 
     // "Цвет"
     private static final int[] _COLOR_LBL = {52733,11290,3592,26688};
@@ -280,4 +280,44 @@ public final class StrVault {
     // "Оттенок"
     private static final int[] _HUE_LBL = {35935,28144,20453,10669,2992,58816,51145};
     public static String HUE_LBL() { return d(_HUE_LBL, 3012); }
+
+    // "AimAssist"
+    private static final int[] _MOD_AIM_ASSIST = {38440,30707,21986,13297,4566,65445,56754,48063,39301};
+    public static String MOD_AIM_ASSIST() { return d(_MOD_AIM_ASSIST, 3020); }
+
+    // "Плавная легитная доводка прицела до цели с настройкой скорости, FOV и дистанции."
+    private static final int[] _DESC_AIM_ASSIST = {62797,5274,13956,20665,29347,40157,48815,56535,64241,1260,9759,16411,25204,35896,44584,51232,60994,62533,5754,12393,21392,32137,40842,47543,57274,58838,1980,8651,17280,28128,36627,43279,53010,54581,63274,5451,13112,23928,32635,39279,48266,56056,57516,1726,8358,17060,27834,36495,43260,51944,54302,62981,4151,13885,23633,32349,38980,47625,50274,58898,484,9101,18852,27583,36308,44974,45474,54251,61926,5901,15636,24335,31051,39771,42332,51038,57648,893,11616,18561};
+    public static String DESC_AIM_ASSIST() { return d(_DESC_AIM_ASSIST, 3021); }
+
+    // "Доводка"
+    private static final int[] _AIM_MODE_ASSIST = {21507,46554,38851,61936,54255,15762,8085};
+    public static String AIM_MODE_ASSIST() { return d(_AIM_MODE_ASSIST, 3022); }
+
+    // "Магнит"
+    private static final int[] _AIM_MODE_MAGNET = {47044,22043,29709,4668,12332,56869};
+    public static String AIM_MODE_MAGNET() { return d(_AIM_MODE_MAGNET, 3023); }
+
+    // "Захват"
+    private static final int[] _AIM_MODE_CAPTURE = {5770,63326,54590,45942,37217,32608};
+    public static String AIM_MODE_CAPTURE() { return d(_AIM_MODE_CAPTURE, 3024); }
+
+    // "FOV"
+    private static final int[] _AIM_FOV_LBL = {29184,37882,45558};
+    public static String AIM_FOV_LBL() { return d(_AIM_FOV_LBL, 3025); }
+
+    // "Высота"
+    private static final int[] _AIM_HEIGHT_LBL = {55577,14515,6828,31980,24197,45188};
+    public static String AIM_HEIGHT_LBL() { return d(_AIM_HEIGHT_LBL, 3026); }
+
+    // "Дрожание"
+    private static final int[] _AIM_SHAKE_LBL = {14552,55679,64276,40227,48944,20814,29510,5468};
+    public static String AIM_SHAKE_LBL() { return d(_AIM_SHAKE_LBL, 3027); }
+
+    // "Скорость"
+    private static final int[] _AIM_SPEED_LBL = {39824,31352,22633,15912,7235,62031,53313,46680};
+    public static String AIM_SPEED_LBL() { return d(_AIM_SPEED_LBL, 3028); }
+
+    // "Дистанция"
+    private static final int[] _AIM_DIST_LBL = {64366,6833,14557,24289,31878,37624,45198,55015,62637};
+    public static String AIM_DIST_LBL() { return d(_AIM_DIST_LBL, 3029); }
 }
