@@ -105,10 +105,7 @@ final class CosmeticWorldRenderer {
         Model model = CACHE.computeIfAbsent(key, CosmeticWorldRenderer::load);
         if (model == null || model.faces.isEmpty()) return;
         matrices.push();
-        matrices.translate(model.x, model.y, model.z);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(model.yaw));
-        matrices.scale(model.scale, model.scale, model.scale);
-        VertexConsumer consumer = context.consumers().getBuffer(RenderLayers.entityTranslucent(model.texture));
+        VertexConsumer consumer = context.consumers().getBuffer(RenderLayers.entityCutoutNoCull(model.texture));
         MatrixStack.Entry entry = matrices.peek();
         for (Face face : model.faces) {
             for (int i = 0; i < 4; i++) {
@@ -123,7 +120,7 @@ final class CosmeticWorldRenderer {
     private static void renderCape(WorldRenderContext context, MatrixStack matrices) {
         String name = chosen(CAPES, FeatureConfiguration.selectedCapeIndex);
         Identifier texture = Identifier.of("movic", "cosmetics/cape/" + name + "/texture.png");
-        VertexConsumer out = context.consumers().getBuffer(RenderLayers.entityTranslucent(texture));
+        VertexConsumer out = context.consumers().getBuffer(RenderLayers.entityCutoutNoCull(texture));
         matrices.push();
         float wave = FeatureConfiguration.capePhysics ? (float) Math.sin(System.nanoTime() * 0.000000002) * 0.08f : 0f;
         matrices.translate(0, 1.43, 0.16);
@@ -163,9 +160,8 @@ final class CosmeticWorldRenderer {
                     addCube(faces, cube, cubeTransform, textureW, textureH);
                 }
             }
-            return new Model(Identifier.of("movic", "cosmetics/" + key + "/texture.png"), faces,
-                    number(root, "x", 0f), number(root, "y", 0f), number(root, "z", 0f),
-                    number(root, "yaw", 0f), number(root, "scale", 1f));
+            normalize(faces, key.substring(0, key.indexOf('/')));
+            return new Model(Identifier.of("movic", "cosmetics/" + key + "/texture.png"), faces);
         } catch (Exception ex) {
             System.err.println("[Movic] Cosmetic model failed: " + key + " (" + ex + ")");
             return Model.EMPTY;
@@ -237,8 +233,37 @@ final class CosmeticWorldRenderer {
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsFloat() : fallback;
     }
 
+    private static void normalize(List<Face> faces, String category) {
+        if (faces.isEmpty()) return;
+        float[] min = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+        float[] max = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
+        for (Face face : faces) for (float[] point : face.positions) {
+            for (int axis = 0; axis < 3; axis++) {
+                min[axis] = Math.min(min[axis], point[axis]);
+                max[axis] = Math.max(max[axis], point[axis]);
+            }
+        }
+        float longest = Math.max(max[0] - min[0], Math.max(max[1] - min[1], max[2] - min[2]));
+        if (longest < 0.001f) return;
+        float size, y, z;
+        switch (category) {
+            case "wings" -> { size = 1.45f; y = 1.15f; z = 0.37f; }
+            case "hat" -> { size = 0.68f; y = 1.88f; z = 0f; }
+            case "pet" -> { size = 0.52f; y = 1.30f; z = 0f; }
+            default -> { size = 0.78f; y = 1.10f; z = 0.33f; }
+        }
+        float scale = size / longest;
+        float[] center = {(min[0] + max[0]) * 0.5f, (min[1] + max[1]) * 0.5f,
+                (min[2] + max[2]) * 0.5f};
+        for (Face face : faces) for (float[] point : face.positions) {
+            point[0] = (point[0] - center[0]) * scale;
+            point[1] = (point[1] - center[1]) * scale + y;
+            point[2] = (point[2] - center[2]) * scale + z;
+        }
+    }
+
     private record Face(float[][] positions, float[][] uv, float[] normal) {}
-    private record Model(Identifier texture, List<Face> faces, float x, float y, float z, float yaw, float scale) {
-        static final Model EMPTY = new Model(Identifier.of("movic", "missing"), List.of(), 0,0,0,0,1);
+    private record Model(Identifier texture, List<Face> faces) {
+        static final Model EMPTY = new Model(Identifier.of("movic", "missing"), List.of());
     }
 }
