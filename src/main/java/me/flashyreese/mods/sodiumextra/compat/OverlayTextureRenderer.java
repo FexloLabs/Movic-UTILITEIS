@@ -338,28 +338,6 @@ public class OverlayTextureRenderer {
         g.setStroke(old);
     }
 
-    public static void drawCosmeticsIcon(Graphics2D g, float x, float y, Color color) {
-        g.setColor(color);
-        Stroke old = g.getStroke();
-        g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        Path2D.Float shirt = new Path2D.Float();
-        shirt.moveTo(x + 3.0f, y + 1.0f);
-        shirt.lineTo(x + 1.0f, y + 3.5f);
-        shirt.lineTo(x + 2.5f, y + 5.0f);
-        shirt.lineTo(x + 3.2f, y + 4.2f);
-        shirt.lineTo(x + 3.2f, y + 9.5f);
-        shirt.lineTo(x + 7.8f, y + 9.5f);
-        shirt.lineTo(x + 7.8f, y + 4.2f);
-        shirt.lineTo(x + 8.5f, y + 5.0f);
-        shirt.lineTo(x + 10.0f, y + 3.5f);
-        shirt.lineTo(x + 8.0f, y + 1.0f);
-        shirt.lineTo(x + 6.8f, y + 2.5f);
-        shirt.lineTo(x + 4.2f, y + 2.5f);
-        shirt.closePath();
-        g.draw(shirt);
-        g.setStroke(old);
-    }
-
     public static void drawSearchIcon(Graphics2D g, float x, float y, Color color) {
         g.setColor(color);
         Stroke old = g.getStroke();

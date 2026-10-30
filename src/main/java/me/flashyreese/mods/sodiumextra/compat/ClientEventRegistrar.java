@@ -21,6 +21,5 @@ final class ClientEventRegistrar {
                 CombatAutomationController.onRenderFrame(MinecraftClient.getInstance()));
         WorldRenderEvents.END_MAIN.register(VisualFeatureSettings::renderWorld);
         WorldRenderEvents.END_MAIN.register(TargetEspFeature::render);
-        WorldRenderEvents.END_MAIN.register(CosmeticWorldRenderer::render);
     }
 }

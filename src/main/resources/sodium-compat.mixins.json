@@ -11,8 +11,7 @@
     "AttackTargetTrackingMixin",
     "ConfirmedPlayerDamageMixin",
     "InvisibleEntityVisibilityMixin",
-    "InvisibleEntityRendererMixin",
-    "CosmeticEmoteMixin"
+    "InvisibleEntityRendererMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

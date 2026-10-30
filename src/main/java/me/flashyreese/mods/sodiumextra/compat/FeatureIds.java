@@ -16,12 +16,6 @@ final class FeatureIds {
     static final String WATERMARK = "m9";
     static final String TARGET_HUD = "m10";
     static final String WARDEN_ESP = "m11";
-    static final String COSMETICS_WINGS = "c0";
-    static final String COSMETICS_CAPES = "c1";
-    static final String COSMETICS_HATS = "c2";
-    static final String COSMETICS_PETS = "c3";
-    static final String COSMETICS_BODYWEAR = "c4";
-    static final String COSMETICS_EMOTES = "c5";
 
     private FeatureIds() {}
 }

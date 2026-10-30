@@ -4,10 +4,9 @@
 
 ## Возможности
 
-- ClickGUI с разделами Combat, Visuals, HUD и Cosmetics.
+- ClickGUI с разделами Combat, Visuals и HUD.
 - ArrayList, Watermark и Target HUD с настройкой положения.
 - TargetESP, AimAssist, TriggerBot и другие переключаемые функции.
-- Косметика: крылья, плащи, головные уборы, питомцы, предметы на спину и эмоции. Предметы на игроке видны в режиме от третьего лица.
 
 ## Сборка
 

@@ -233,7 +233,6 @@ public class FeatureMenuScreen extends Screen {
         if (WatermarkHud.updateMenuAnimation(dt)) animating = true;
         PlayerDirectionIndicator.updateAnimations(dt);
         WardenEspFeature.updateAnimations(dt);
-        CosmeticsFeature.updateAnimations(dt);
 
         if (bindPopupModule != null) {
             lastPopupModule = bindPopupModule;
@@ -325,7 +324,6 @@ public class FeatureMenuScreen extends Screen {
                 case MISC -> OverlayTextureRenderer.drawMiscIcon(g, iconX, iconY, iconColor);
                 case AUTO_PVE -> OverlayTextureRenderer.drawPveIcon(g, iconX, iconY, iconColor);
                 case HUD -> OverlayTextureRenderer.drawHudIcon(g, iconX, iconY, iconColor);
-                case COSMETICS -> OverlayTextureRenderer.drawCosmeticsIcon(g, iconX, iconY, iconColor);
                 case CAMOUFLAGE -> OverlayTextureRenderer.drawCamouflageIcon(g, iconX, iconY, iconColor);
             }
 
@@ -548,8 +546,6 @@ public class FeatureMenuScreen extends Screen {
                 nextSettingY = TargetHud.drawSettings(g, mx, my, rx, rw, nextSettingY);
             } else if (selectedModule == FeatureConfiguration.WARDEN_ESP) {
                 nextSettingY = WardenEspFeature.drawSettings(g, rx, rw, nextSettingY);
-            } else if (selectedModule != null && selectedModule.category == FeatureConfiguration.Category.COSMETICS) {
-                nextSettingY = CosmeticsFeature.drawSettings(g, mx, my, rx, rw, nextSettingY, selectedModule, bindPopupModule != null);
             }
 
             g.setFont(OverlayTextureRenderer.FONT_SMALL);
@@ -769,9 +765,6 @@ public class FeatureMenuScreen extends Screen {
             } else if (selectedModule == FeatureConfiguration.WARDEN_ESP) {
                 if (WardenEspFeature.mouseClicked(mx, my, rx, rw, nextSettingY)) return true;
                 nextSettingY += 36f;
-            } else if (selectedModule != null && selectedModule.category == FeatureConfiguration.Category.COSMETICS) {
-                if (CosmeticsFeature.mouseClicked(mx, my, rx, rw, nextSettingY, selectedModule)) return true;
-                nextSettingY = CosmeticsFeature.getSettingsHeight(selectedModule, nextSettingY);
             }
 
             float bindBtnY = nextSettingY + 12f;
@@ -819,9 +812,6 @@ public class FeatureMenuScreen extends Screen {
         if (selectedModule == FeatureConfiguration.WARDEN_ESP && WardenEspFeature.mouseDragged(mx, rx, rw)) {
             return true;
         }
-        if (selectedModule != null && selectedModule.category == FeatureConfiguration.Category.COSMETICS && CosmeticsFeature.mouseDragged(mx, rx, rw)) {
-            return true;
-        }
         return super.mouseDragged(click, offsetX, offsetY);
     }
 
@@ -834,7 +824,6 @@ public class FeatureMenuScreen extends Screen {
         if (CombatSettingsController.mouseReleased()) return true;
         if (TargetEspFeature.mouseReleased()) return true;
         if (WardenEspFeature.mouseReleased()) return true;
-        if (CosmeticsFeature.mouseReleased()) return true;
         return super.mouseReleased(click);
     }
 

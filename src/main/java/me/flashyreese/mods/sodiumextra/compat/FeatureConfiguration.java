@@ -53,7 +53,6 @@ public class FeatureConfiguration {
         MISC,
         AUTO_PVE,
         HUD,
-        COSMETICS,
         CAMOUFLAGE;
 
         public String getDisplayName() {
@@ -63,7 +62,6 @@ public class FeatureConfiguration {
                 case MISC -> EncryptedStrings.CAT_MISC();
                 case AUTO_PVE -> EncryptedStrings.CAT_PVE();
                 case HUD -> EncryptedStrings.CAT_HUD();
-                case COSMETICS -> "Косметика";
                 case CAMOUFLAGE -> EncryptedStrings.CAT_CAMO();
             };
         }
@@ -178,12 +176,6 @@ public class FeatureConfiguration {
                 case FeatureIds.WATERMARK -> "Watermark";
                 case FeatureIds.TARGET_HUD -> "Target HUD";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.MOD_WARDEN_ESP();
-                case FeatureIds.COSMETICS_WINGS -> "Крылья";
-                case FeatureIds.COSMETICS_CAPES -> "Плащи";
-                case FeatureIds.COSMETICS_HATS -> "Шляпы";
-                case FeatureIds.COSMETICS_PETS -> "Питомцы";
-                case FeatureIds.COSMETICS_BODYWEAR -> "Рюкзаки";
-                case FeatureIds.COSMETICS_EMOTES -> "Эмоции";
                 default -> EncryptedStrings.MOD_ARRAY();
             };
         }
@@ -200,12 +192,6 @@ public class FeatureConfiguration {
                 case FeatureIds.WATERMARK -> "Остров Movic с тремя выбранными показателями HUD.";
                 case FeatureIds.TARGET_HUD -> "Аватар, здоровье и экипировка выбранной цели.";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.DESC_WARDEN_ESP();
-                case FeatureIds.COSMETICS_WINGS -> "Кастомные анимированные 3D крылья (Angel, Dark, Dragon, Vulcano и др.).";
-                case FeatureIds.COSMETICS_CAPES -> "Премиальные плащи с физикой развевания (Akvi4, Bro9i, Fluger, Glitch).";
-                case FeatureIds.COSMETICS_HATS -> "Головные уборы и аксессуары (Пингвин, Лягушка, Медведь, Нимб).";
-                case FeatureIds.COSMETICS_PETS -> "Парящий спутник рядом с игроком (Ангел, Пчела, Тортик, Демон).";
-                case FeatureIds.COSMETICS_BODYWEAR -> "Предметы на спину (Катана, Рюкзаки 1-9, Frog).";
-                case FeatureIds.COSMETICS_EMOTES -> "Меню анимаций и танцев (Backflip, Kazotsky Kick, Dab, Dance).";
                 default -> EncryptedStrings.DESC_ARRAY();
             };
         }
@@ -243,29 +229,6 @@ public class FeatureConfiguration {
     public static FeatureEntry WATERMARK;
     public static FeatureEntry TARGET_HUD;
     public static FeatureEntry WARDEN_ESP;
-    public static FeatureEntry COSMETICS_WINGS;
-    public static FeatureEntry COSMETICS_CAPES;
-    public static FeatureEntry COSMETICS_HATS;
-    public static FeatureEntry COSMETICS_PETS;
-    public static FeatureEntry COSMETICS_BODYWEAR;
-    public static FeatureEntry COSMETICS_EMOTES;
-
-    public static volatile int selectedWingIndex = 0;
-    public static volatile float wingScale = 1.0f;
-    public static volatile float wingSpeed = 1.0f;
-
-    public static volatile int selectedCapeIndex = 0;
-    public static volatile boolean capePhysics = true;
-
-    public static volatile int selectedHatIndex = 0;
-    public static volatile float hatScale = 1.0f;
-
-    public static volatile int selectedPetIndex = 0;
-    public static volatile float petDistance = 1.2f;
-
-    public static volatile int selectedBodywearIndex = 0;
-
-    public static volatile int selectedEmoteIndex = 0;
 
     public enum WatermarkItem {
         NONE("Нет"), TIME("Время"), FPS("FPS"), PING("Пинг"), TPS("TPS"), PVP("PvP");
@@ -426,7 +389,6 @@ public class FeatureConfiguration {
         TargetEspFeature.registerEntries();
         PlayerDirectionIndicator.registerEntries();
         WardenEspFeature.registerEntries();
-        CosmeticsFeature.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -546,17 +508,6 @@ public class FeatureConfiguration {
         props.setProperty("tesp.sw_glw", String.valueOf(swordGlow));
         props.setProperty("tesp.sw_col", String.valueOf(swordColor));
         props.setProperty("warden.dist", String.format(Locale.ROOT, "%.1f", wardenMaxDistance));
-        props.setProperty("cosm.wing.idx", String.valueOf(selectedWingIndex));
-        props.setProperty("cosm.wing.scale", String.format(Locale.ROOT, "%.2f", wingScale));
-        props.setProperty("cosm.wing.speed", String.format(Locale.ROOT, "%.2f", wingSpeed));
-        props.setProperty("cosm.cape.idx", String.valueOf(selectedCapeIndex));
-        props.setProperty("cosm.cape.phys", String.valueOf(capePhysics));
-        props.setProperty("cosm.hat.idx", String.valueOf(selectedHatIndex));
-        props.setProperty("cosm.hat.scale", String.format(Locale.ROOT, "%.2f", hatScale));
-        props.setProperty("cosm.pet.idx", String.valueOf(selectedPetIndex));
-        props.setProperty("cosm.pet.dist", String.format(Locale.ROOT, "%.2f", petDistance));
-        props.setProperty("cosm.body.idx", String.valueOf(selectedBodywearIndex));
-        props.setProperty("cosm.emote.idx", String.valueOf(selectedEmoteIndex));
         props.setProperty("tesp.pz", String.format(Locale.ROOT, "%.2f", sparkSize));
         props.setProperty("tesp.pc", String.valueOf(sparkCount));
         props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
@@ -695,39 +646,6 @@ public class FeatureConfiguration {
             } catch (NumberFormatException ignored) {}
             try {
                 wardenMaxDistance = Math.max(16.0f, Math.min(256.0f, Float.parseFloat(props.getProperty("warden.dist", "128.0"))));
-            } catch (NumberFormatException ignored) {}
-            try {
-                selectedWingIndex = Integer.parseInt(props.getProperty("cosm.wing.idx", "0"));
-            } catch (NumberFormatException ignored) {}
-            try {
-                wingScale = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("cosm.wing.scale", "1.0"))));
-            } catch (NumberFormatException ignored) {}
-            try {
-                wingSpeed = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("cosm.wing.speed", "1.0"))));
-            } catch (NumberFormatException ignored) {}
-            try {
-                selectedCapeIndex = Integer.parseInt(props.getProperty("cosm.cape.idx", "0"));
-            } catch (NumberFormatException ignored) {}
-            try {
-                capePhysics = Boolean.parseBoolean(props.getProperty("cosm.cape.phys", "true"));
-            } catch (Exception ignored) {}
-            try {
-                selectedHatIndex = Integer.parseInt(props.getProperty("cosm.hat.idx", "0"));
-            } catch (NumberFormatException ignored) {}
-            try {
-                hatScale = Math.max(0.5f, Math.min(2.0f, Float.parseFloat(props.getProperty("cosm.hat.scale", "1.0"))));
-            } catch (NumberFormatException ignored) {}
-            try {
-                selectedPetIndex = Integer.parseInt(props.getProperty("cosm.pet.idx", "0"));
-            } catch (NumberFormatException ignored) {}
-            try {
-                petDistance = Math.max(0.5f, Math.min(3.0f, Float.parseFloat(props.getProperty("cosm.pet.dist", "1.2"))));
-            } catch (NumberFormatException ignored) {}
-            try {
-                selectedBodywearIndex = Integer.parseInt(props.getProperty("cosm.body.idx", "0"));
-            } catch (NumberFormatException ignored) {}
-            try {
-                selectedEmoteIndex = Integer.parseInt(props.getProperty("cosm.emote.idx", "0"));
             } catch (NumberFormatException ignored) {}
             try {
                 sparkSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.pz", "1.0"))));
