@@ -1,10 +1,9 @@
 import java.util.zip.*
 
 plugins { id 'fabric-loom' version '1.17.21' }
-layout.buildDirectory = file("C:/Users/bovsu/.gemini/antigravity/scratch/fexloopt-build")
 version = ''
 group = 'me.flashyreese.mods'
-base { archivesName = 'sodium-dynamic-lights-fabric-1.0.10+1.21.11' }
+base { archivesName = 'Movic' }
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'

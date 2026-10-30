@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "sodiumdynamiclights",
-  "name": "Sodium Dynamic Lights",
+  "id": "movic",
+  "name": "Movic",
   "version": "1.0.10",
-  "description": "Fork of LambDynLights to work with Sodium on Neoforge 1.21+",
+  "description": "Movic client utilities",
   "authors": [
     "toni",
     "LambdAurora"
@@ -17,7 +17,7 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "me.flashyreese.mods.sodiumextra.compat.SodiumCompatInitializer"
+      "me.flashyreese.mods.sodiumextra.compat.MovicClientInitializer"
     ]
   },
   "mixins": [

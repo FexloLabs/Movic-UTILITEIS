@@ -4,9 +4,15 @@
   "package": "me.flashyreese.mods.sodiumextra.compat.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "FogEnvironmentMixin",
-    "GuiDepthBufferMixin",
-    "ClientInteractionBridgeMixin"
+    "LavaFogMixin",
+    "InGameHudMixin",
+    "BossBarHudAccessor",
+    "WorldTimeUpdateMixin",
+    "AttackTargetTrackingMixin",
+    "ConfirmedPlayerDamageMixin",
+    "InvisibleEntityVisibilityMixin",
+    "InvisibleEntityRendererMixin",
+    "CosmeticEmoteMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }
