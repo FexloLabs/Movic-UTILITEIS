@@ -162,24 +162,9 @@ public final class EncryptedStrings {
     // "Combat" (Вкладка Combat)
     private static final int[] _CAT_COMBAT = {49852,9059,372,26436,17746,43828};
     public static String CAT_COMBAT() { return d(_CAT_COMBAT, 1174); }
-    // "Trigger" (Функция Trigger)
-    private static final int[] _MOD_TRIGGER = {50720,10229,1531,25546,16863,44974,36276};
-    public static String MOD_TRIGGER() { return d(_MOD_TRIGGER, 1211); }
-    // Описание Trigger
-    private static final int[] _DESC_TRIGGER = {50572,9291,1631,24699,17004,44051,36363,59393,51766,13351,5855,28880,21200,48314,40678,63620,55945,50319,9912,175,25410,19714,44891,35193,60279,54545,14086,4376,29561,23843,49113,39296,64462,58860,51172,8583,914,28090,20414,43425,34887,59910,54372,13941,4221,29202,23623,48675,38960,64047,58569,50896,8369,737,27901,20113,43153,35493,62703,55020,12654,4990,32118,24432,47405,39709,34052,59193,49443,9181,3475,28552,18932,44008,38295,63452,53640,13236,7603,31833,24158,47174,39550,33893,58885,49218,8717,3105,28213,18647,43728,38111,63159};
-    public static String DESC_TRIGGER() { return d(_DESC_TRIGGER, 1248); }
     // "Mode:"
     private static final int[] _MODE_LBL = {47367,22742,31432,7414,16060};
     public static String MODE_LBL() { return d(_MODE_LBL, 1285); }
-    // "Smart"
-    private static final int[] _MODE_SMART = {48272,23901,32580,6504,15227};
-    public static String MODE_SMART() { return d(_MODE_SMART, 1322); }
-    // "WTap"
-    private static final int[] _MODE_WTAP = {45071,20991,29663,5617};
-    public static String MODE_WTAP() { return d(_MODE_WTAP, 1359); }
-    // "Only Crit"
-    private static final int[] _MODE_CRIT = {47006,22092,29787,4721,12349,56877,64529,39453,47165};
-    public static String MODE_CRIT() { return d(_MODE_CRIT, 1396); }
     // "Distance:"
     private static final int[] _DIST_LBL = {43882,19124,26811,3715,11395,49919,57599,34542,42124};
     public static String DIST_LBL() { return d(_DIST_LBL, 1433); }

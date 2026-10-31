@@ -10,6 +10,8 @@
     "WorldTimeUpdateMixin",
     "AttackTargetTrackingMixin",
     "ConfirmedPlayerDamageMixin",
+    "AuctionScreenMixin",
+    "AuctionCommandMixin",
     "InvisibleEntityVisibilityMixin",
     "InvisibleEntityRendererMixin"
   ],

@@ -37,6 +37,7 @@ public final class WatermarkHud {
     private static final Font BRAND_FONT = OverlayTextureRenderer.FONT_ELITE_BRAND.deriveFont(9.5f);
     private static final Font VALUE_FONT = OverlayTextureRenderer.FONT_SMALL.deriveFont(9f);
     private static final float OPTION_H = 22f;
+    private static final int VISIBLE_OPTIONS = 4;
 
     private static OverlayTextureRenderer canvas;
     private static long lastSampleMs;
@@ -44,6 +45,7 @@ public final class WatermarkHud {
     private static int islandWidth = 150;
     private static int activeMenuSlot = -1;
     private static int lastMenuSlot = -1;
+    private static int menuScroll;
     private static float menuProgress;
     private static boolean dragging;
     private static boolean resizing;
@@ -86,6 +88,16 @@ public final class WatermarkHud {
         activeMenuSlot = -1;
         lastMenuSlot = -1;
         menuProgress = 0f;
+        menuScroll = 0;
+    }
+
+    public static boolean scrollMenu(double mx, double my, double amount, float rx, float rw, float startY) {
+        if (activeMenuSlot < 0 || amount == 0) return false;
+        float listY = startY + 16f + activeMenuSlot * 34f + 32f;
+        if (mx < rx || mx > rx + rw || my < listY || my >= listY + VISIBLE_OPTIONS * OPTION_H) return false;
+        int maxScroll = Math.max(0, FeatureConfiguration.WatermarkItem.values().length - VISIBLE_OPTIONS);
+        menuScroll = Math.max(0, Math.min(maxScroll, menuScroll - (int) Math.signum(amount)));
+        return true;
     }
 
     public static boolean updateMenuAnimation(float dt) {
@@ -109,8 +121,8 @@ public final class WatermarkHud {
             }
             float listY = startY + 16f + activeMenuSlot * 34f + 32f;
             FeatureConfiguration.WatermarkItem[] items = FeatureConfiguration.WatermarkItem.values();
-            if (mx >= rx && mx <= rx + rw && my >= listY && my < listY + items.length * OPTION_H) {
-                int option = (int) ((my - listY) / OPTION_H);
+            if (mx >= rx && mx <= rx + rw && my >= listY && my < listY + VISIBLE_OPTIONS * OPTION_H) {
+                int option = menuScroll + (int) ((my - listY) / OPTION_H);
                 FeatureConfiguration.setWatermarkItem(activeMenuSlot, items[option]);
                 activeMenuSlot = -1;
                 return true;
@@ -122,6 +134,7 @@ public final class WatermarkHud {
             if (mx >= rx && mx <= rx + rw && my >= rowY && my < rowY + 28f) {
                 activeMenuSlot = i;
                 lastMenuSlot = i;
+                menuScroll = 0;
                 return true;
             }
         }
@@ -164,7 +177,7 @@ public final class WatermarkHud {
         if (lastMenuSlot < 0 || menuProgress <= 0.01f) return;
         float listY = startY + 16f + lastMenuSlot * 34f + 32f;
         FeatureConfiguration.WatermarkItem[] items = FeatureConfiguration.WatermarkItem.values();
-        float fullHeight = items.length * OPTION_H;
+        float fullHeight = Math.min(VISIBLE_OPTIONS, items.length) * OPTION_H;
         float reveal = OverlayTextureRenderer.easeOutCubic(menuProgress);
         Composite oldComposite = g.getComposite();
         Shape oldClip = g.getClip();
@@ -175,8 +188,9 @@ public final class WatermarkHud {
         g.setColor(new Color(65, 80, 96));
         g.setStroke(new BasicStroke(1f));
         g.draw(new RoundRectangle2D.Float(rx + 0.5f, listY + 0.5f, rw - 1f, fullHeight - 1f, 8f, 8f));
-        for (int i = 0; i < items.length; i++) {
-            float optionY = listY + i * OPTION_H;
+        for (int row = 0; row < Math.min(VISIBLE_OPTIONS, items.length); row++) {
+            int i = menuScroll + row;
+            float optionY = listY + row * OPTION_H;
             boolean selected = FeatureConfiguration.watermarkItems[lastMenuSlot] == items[i];
             boolean hovered = activeMenuSlot >= 0 && mx >= rx && mx <= rx + rw
                     && my >= optionY && my < optionY + OPTION_H;
@@ -204,6 +218,11 @@ public final class WatermarkHud {
         }
         float sample = (float) Math.max(0, Math.min(20, 20.0 / seconds));
         estimatedTps = Float.isNaN(estimatedTps) ? sample : estimatedTps * 0.7f + sample * 0.3f;
+    }
+
+    public static float getEstimatedTps() {
+        if (Float.isNaN(estimatedTps) || System.nanoTime() - lastTimePacketNanos > 5_000_000_000L) return 20f;
+        return Math.max(1f, Math.min(20f, estimatedTps));
     }
 
     public static void render(DrawContext context) {
@@ -305,15 +324,15 @@ public final class WatermarkHud {
             case PING -> {
                 PlayerListEntry entry = client.getNetworkHandler() == null ? null
                         : client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
-                yield entry == null ? "— ms" : entry.getLatency() + " ms";
+                yield entry == null ? "- ms" : entry.getLatency() + " ms";
             }
             case TPS -> {
                 long age = System.nanoTime() - lastTimePacketNanos;
-                yield Float.isNaN(estimatedTps) || age > 5_000_000_000L ? "— TPS"
+                yield Float.isNaN(estimatedTps) || age > 5_000_000_000L ? "- TPS"
                         : String.format(Locale.ROOT, "%.1f TPS", estimatedTps);
             }
             case PVP -> {
-                yield pvpSeconds > 0 ? "PvP " + pvpSeconds + "с" : "PvP —";
+                yield pvpSeconds > 0 ? "PvP " + pvpSeconds + "с" : "PvP -";
             }
         };
     }

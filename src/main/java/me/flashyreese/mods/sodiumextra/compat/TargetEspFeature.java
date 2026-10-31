@@ -40,7 +40,7 @@ public final class TargetEspFeature {
     private static RenderLayer particleLayer;
     private static RenderLayer square2Layer;
     private static RenderLayer bloomLayer;
-    private static final Identifier BLOOM_TEXTURE = Identifier.of("pulse", "textures/bloom.png");
+    private static final Identifier BLOOM_TEXTURE = Identifier.of("movic", "textures/bloom.png");
 
     public static final class GhostPhysics {
         public float angle;
@@ -60,7 +60,7 @@ public final class TargetEspFeature {
             ghostPhysics.add(ghost);
         }
     }
-    private static final Identifier TARGET_TEXTURE = Identifier.of("pulse", "textures/target.png");
+    private static final Identifier TARGET_TEXTURE = Identifier.of("movic", "textures/target.png");
     private static double square2Angle = 0.0;
     private static double square2Phase = 0.0;
 
@@ -84,6 +84,13 @@ public final class TargetEspFeature {
         SQUARE2_SPEED,
         CYLINDER_SIZE,
         CYLINDER_SPEED,
+        CUBE_SIZE,
+        CUBE_COUNT,
+        CUBE_SPEED,
+        CARDS_COUNT,
+        CARDS_SPEED,
+        LIGHTNING_COUNT,
+        LIGHTNING_WIDTH,
         COLOR_HUE
     }
 
@@ -103,6 +110,8 @@ public final class TargetEspFeature {
     private static float modeMenuProgress = 0f;
     private static final float MODE_BUTTON_H = 24f;
     private static final float MODE_OPTION_H = 25f;
+    private static final int MODE_VISIBLE_ROWS = 5;
+    private static int modeScroll = 0;
     private static float animSoulSizePct = -1f;
     private static float animSoulCountPct = -1f;
     private static float animSoulSpeedPct = -1f;
@@ -127,6 +136,16 @@ public final class TargetEspFeature {
     public static void closeModeMenu() {
         modeMenuOpen = false;
         modeMenuProgress = 0f;
+        modeScroll = 0;
+    }
+
+    public static boolean scrollModeMenu(double mx, double my, double amount, float rx, float rw, float startY) {
+        if (!modeMenuOpen || amount == 0) return false;
+        float listY = startY + 6f + MODE_BUTTON_H + 4f;
+        if (mx < rx || mx > rx + rw || my < listY || my >= listY + MODE_VISIBLE_ROWS * MODE_OPTION_H) return false;
+        int maxScroll = Math.max(0, FeatureConfiguration.TargetEspMode.values().length - MODE_VISIBLE_ROWS);
+        modeScroll = Math.max(0, Math.min(maxScroll, modeScroll - (int) Math.signum(amount)));
+        return true;
     }
 
     public static boolean isModeMenuAnimating() {
@@ -138,13 +157,14 @@ public final class TargetEspFeature {
         boolean inButton = mx >= rx && mx <= rx + rw && my >= buttonY && my <= buttonY + MODE_BUTTON_H;
         if (inButton) {
             modeMenuOpen = !modeMenuOpen;
+            if (modeMenuOpen) modeScroll = 0;
             return true;
         }
         if (modeMenuOpen) {
             float listY = buttonY + MODE_BUTTON_H + 4f;
             FeatureConfiguration.TargetEspMode[] modes = FeatureConfiguration.TargetEspMode.values();
-            if (mx >= rx && mx <= rx + rw && my >= listY && my < listY + modes.length * MODE_OPTION_H) {
-                int index = (int) ((my - listY) / MODE_OPTION_H);
+            if (mx >= rx && mx <= rx + rw && my >= listY && my < listY + Math.min(modes.length, MODE_VISIBLE_ROWS) * MODE_OPTION_H) {
+                int index = modeScroll + (int) ((my - listY) / MODE_OPTION_H);
                 FeatureConfiguration.targetEspMode = modes[index];
                 modeMenuOpen = false;
                 FeatureConfiguration.save();
@@ -290,8 +310,8 @@ public final class TargetEspFeature {
     private static int prevSwordHurtTime = 0;
     private static long lastSwordUpdateTime = 0L;
 
-    private static final Identifier SWORD_TEXTURE = Identifier.of("pulse", "textures/visuals/sword.png");
-    private static final Identifier SWORD_GLOW_TEXTURE = Identifier.of("pulse", "textures/visuals/sword_glow.png");
+    private static final Identifier SWORD_TEXTURE = Identifier.of("movic", "textures/visuals/sword.png");
+    private static final Identifier SWORD_GLOW_TEXTURE = Identifier.of("movic", "textures/visuals/sword_glow.png");
     private static RenderLayer swordLayer;
     private static RenderLayer swordGlowLayer;
 
@@ -458,6 +478,15 @@ public final class TargetEspFeature {
             renderSquare2(context, camRot, relX, relY, relZ, w, h, fade, dt);
         } else if (mode == FeatureConfiguration.TargetEspMode.CYLINDER) {
             renderCylinder(vc, entry, right, up, relX, relY, relZ, w, h, fade);
+        } else if (mode == FeatureConfiguration.TargetEspMode.CUBE) {
+            TargetEspExtraEffects.renderCubes(vc, context.matrices(), relX, relY, relZ,
+                    w, h, fade, lastTarget, System.currentTimeMillis() / 1000.0);
+        } else if (mode == FeatureConfiguration.TargetEspMode.CARDS) {
+            TargetEspExtraEffects.renderCards(vc, context.matrices(), camRot, relX, relY, relZ,
+                    w, h, fade, lastTarget, System.currentTimeMillis() / 1000.0);
+        } else if (mode == FeatureConfiguration.TargetEspMode.LIGHTNING) {
+            TargetEspExtraEffects.renderLightning(vc, entry, relX, relY, relZ,
+                    w, h, fade, lastTarget, System.currentTimeMillis() / 1000.0);
         }
 
         if (mode != FeatureConfiguration.TargetEspMode.SQUARE_2 && mode != FeatureConfiguration.TargetEspMode.SOULS_2 && mode != FeatureConfiguration.TargetEspMode.SWORDS && consumers instanceof VertexConsumerProvider.Immediate imm) {
@@ -465,7 +494,7 @@ public final class TargetEspFeature {
         }
     }
 
-    // === ДУШИ 2 (WEXSIDE / PULSE GHOSTS 2 С ТРЕХФАЗНОЙ ФИЗИКОЙ, ВОЛНОЙ ПО Y И ШЛЕЙФОМ ИЗ BLOOM.PNG) ===
+    // === ДУШИ 2: ТРЕХФАЗНАЯ ФИЗИКА, ВОЛНА ПО Y И ШЛЕЙФ ИЗ BLOOM.PNG ===
     public static void drawGhosts2(LivingEntity lastTarget, float anim, float red, float speed, MatrixStack passedMatrix, float tickDelta) {
         if (lastTarget == null || anim <= 0.01f) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -1076,7 +1105,7 @@ public final class TargetEspFeature {
         }
     }
 
-    // === 4. ЦИЛИНДР (ИЗ WEXSIDE): ПЛАВНО КОЛЕБЛЮЩИЙСЯ ГРАДИЕНТНЫЙ НЕОНОВЫЙ ЦИЛИНДР ===
+    // === ЦИЛИНДР: ПЛАВНО КОЛЕБЛЮЩИЙСЯ ГРАДИЕНТНЫЙ НЕОНОВЫЙ ЦИЛИНДР ===
     private static void renderCylinder(VertexConsumer vc, MatrixStack.Entry entry, Vector3f right, Vector3f up,
                                       float relX, float relY, float relZ, float w, float h, float fade) {
         double time = (System.currentTimeMillis() % 10000000L) / 1000.0;
@@ -1340,8 +1369,8 @@ public final class TargetEspFeature {
             float x1 = cx[next], z1 = cz[next];
 
             float progress = (float) k / 20.0f;
-            float pulse = (float) ((time * speed * 0.8) % 1.0);
-            float d = Math.abs(progress - pulse);
+            float waveProgress = (float) ((time * speed * 0.8) % 1.0);
+            float d = Math.abs(progress - waveProgress);
             if (d > 0.5f) d = 1.0f - d;
             float boost = 1.0f + 1.2f * Math.max(0f, 1.0f - d * 5.0f);
 
@@ -1413,7 +1442,7 @@ public final class TargetEspFeature {
         // Квадрат представляет собой ультра-чистый голографический лазерный контур.
     }
 
-    // === 4. КВАДРАТ 2 (ИЗ PULSE CLIENT: ВРАЩАЮЩИЙСЯ ТЕКСТУРИРОВАННЫЙ БИЛБОРД TARGET.PNG С ДЫХАНИЕМ) ===
+    // === КВАДРАТ 2: ВРАЩАЮЩИЙСЯ ТЕКСТУРИРОВАННЫЙ БИЛБОРД TARGET.PNG С ДЫХАНИЕМ ===
     private static void renderSquare2(WorldRenderContext context, Quaternionf camRot,
                                      float relX, float relY, float relZ, float w, float h, float fade, float dt) {
         float speed = FeatureConfiguration.square2Speed;
@@ -1427,7 +1456,7 @@ public final class TargetEspFeature {
         int b = col & 0xFF;
         int a = (int) Math.max(1, Math.min(255, 255.0f * fade));
 
-        // Breathing pulse animation from Pulse client: base * (1 + 0.05 * sin(phase))
+        // Плавное дыхание: base * (1 + 0.05 * sin(phase))
         float baseSize = (w * 1.5f + 0.6f) * FeatureConfiguration.square2Size;
         float size = (float) (baseSize * (1.0 + 0.05 * Math.sin(square2Phase)));
 
@@ -1706,8 +1735,10 @@ public final class TargetEspFeature {
                           (FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SQUARE ||
                            FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SQUARE_2 ||
                            FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.CYLINDER) ? 2 :
-                          (FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SWORDS) ? 3 :
-                          (FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SOULS) ? 4 : 2;
+                          (FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SWORDS ||
+                           FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.CUBE) ? 3 :
+                          (FeatureConfiguration.targetEspMode == FeatureConfiguration.TargetEspMode.SOULS) ? 4 :
+                          2;
         return startY + 42f + sliderCount * 36f + 62f;
     }
 
@@ -1781,6 +1812,23 @@ public final class TargetEspFeature {
             y = drawSlider(g, rx, rw, y, EncryptedStrings.SPEED_LBL(),
                     String.format(Locale.ROOT, "%.1fx", FeatureConfiguration.cylinderSpeed),
                     animCylinderSpeedPct, activeDrag == DraggingSlider.CYLINDER_SPEED);
+        } else if (mode == FeatureConfiguration.TargetEspMode.CUBE) {
+            y = drawSlider(g, rx, rw, y, "Размер кубов", String.format(Locale.ROOT, "%.2f", FeatureConfiguration.cubeSize),
+                    (FeatureConfiguration.cubeSize - 0.05f) / 0.45f, activeDrag == DraggingSlider.CUBE_SIZE);
+            y = drawSlider(g, rx, rw, y, "Кол-во кубов", String.valueOf(FeatureConfiguration.cubeCount),
+                    (FeatureConfiguration.cubeCount - 8f) / 22f, activeDrag == DraggingSlider.CUBE_COUNT);
+            y = drawSlider(g, rx, rw, y, EncryptedStrings.SPEED_LBL(), String.format(Locale.ROOT, "%.1fx", FeatureConfiguration.cubeSpeed),
+                    (FeatureConfiguration.cubeSpeed - 0.2f) / 2.8f, activeDrag == DraggingSlider.CUBE_SPEED);
+        } else if (mode == FeatureConfiguration.TargetEspMode.CARDS) {
+            y = drawSlider(g, rx, rw, y, "Кол-во карт", String.valueOf(FeatureConfiguration.cardsCount),
+                    (FeatureConfiguration.cardsCount - 2f) / 10f, activeDrag == DraggingSlider.CARDS_COUNT);
+            y = drawSlider(g, rx, rw, y, EncryptedStrings.SPEED_LBL(), String.format(Locale.ROOT, "%.1fx", FeatureConfiguration.cardsSpeed),
+                    (FeatureConfiguration.cardsSpeed - 0.1f) / 4.9f, activeDrag == DraggingSlider.CARDS_SPEED);
+        } else if (mode == FeatureConfiguration.TargetEspMode.LIGHTNING) {
+            y = drawSlider(g, rx, rw, y, "Кол-во молний", String.valueOf(FeatureConfiguration.lightningCount),
+                    (FeatureConfiguration.lightningCount - 1f) / 5f, activeDrag == DraggingSlider.LIGHTNING_COUNT);
+            y = drawSlider(g, rx, rw, y, "Толщина", String.format(Locale.ROOT, "%.1fx", FeatureConfiguration.lightningWidth),
+                    (FeatureConfiguration.lightningWidth - 0.5f) / 2.5f, activeDrag == DraggingSlider.LIGHTNING_WIDTH);
         } else if (mode == FeatureConfiguration.TargetEspMode.SOULS_2) {
             y = drawSlider(g, rx, rw, y, "Размер частиц",
                     String.format(Locale.ROOT, "%.1fx", FeatureConfiguration.soul2Size),
@@ -1829,16 +1877,16 @@ public final class TargetEspFeature {
             Composite oldComposite = g.getComposite();
             Shape oldClip = g.getClip();
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, reveal));
-            g.clip(new RoundRectangle2D.Float(rx, listY, rw,
-                    modes.length * MODE_OPTION_H * reveal, 8f, 8f));
+            float viewportH = Math.min(modes.length, MODE_VISIBLE_ROWS) * MODE_OPTION_H;
+            g.clip(new RoundRectangle2D.Float(rx, listY, rw, viewportH * reveal, 8f, 8f));
             g.setColor(new Color(25, 33, 43));
-            g.fill(new RoundRectangle2D.Float(rx, listY, rw, modes.length * MODE_OPTION_H, 8f, 8f));
+            g.fill(new RoundRectangle2D.Float(rx, listY, rw, viewportH, 8f, 8f));
             g.setColor(new Color(65, 80, 96));
             g.setStroke(new BasicStroke(1f));
             g.draw(new RoundRectangle2D.Float(rx + 0.5f, listY + 0.5f,
-                    rw - 1f, modes.length * MODE_OPTION_H - 1f, 8f, 8f));
-            for (int i = 0; i < modes.length; i++) {
-                float optionY = listY + i * MODE_OPTION_H;
+                    rw - 1f, viewportH - 1f, 8f, 8f));
+            for (int i = modeScroll; i < Math.min(modes.length, modeScroll + MODE_VISIBLE_ROWS); i++) {
+                float optionY = listY + (i - modeScroll) * MODE_OPTION_H;
                 boolean selected = FeatureConfiguration.targetEspMode == modes[i];
                 boolean hovered = mx >= rx && mx <= rx + rw
                         && my >= optionY && my < optionY + MODE_OPTION_H;
@@ -1850,6 +1898,13 @@ public final class TargetEspFeature {
                 g.setFont(selected ? OverlayTextureRenderer.FONT_SMALL_BOLD : OverlayTextureRenderer.FONT_SMALL);
                 g.setColor(selected ? new Color(242, 247, 251) : new Color(185, 198, 211));
                 g.drawString(modes[i].getDisplayName(), rx + 11f, optionY + 17f);
+            }
+            if (modes.length > MODE_VISIBLE_ROWS) {
+                float trackH = viewportH - 8f;
+                float thumbH = trackH * MODE_VISIBLE_ROWS / modes.length;
+                float thumbY = listY + 4f + (trackH - thumbH) * modeScroll / (modes.length - MODE_VISIBLE_ROWS);
+                g.setColor(new Color(130, 156, 180, 150));
+                g.fill(new RoundRectangle2D.Float(rx + rw - 5f, thumbY, 2f, thumbH, 2f, 2f));
             }
             g.setClip(oldClip);
             g.setComposite(oldComposite);
@@ -2039,6 +2094,23 @@ public final class TargetEspFeature {
             y += 36f;
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CYLINDER_SPEED)) return true;
             y += 36f;
+        } else if (mode == FeatureConfiguration.TargetEspMode.CUBE) {
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CUBE_SIZE)) return true;
+            y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CUBE_COUNT)) return true;
+            y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CUBE_SPEED)) return true;
+            y += 36f;
+        } else if (mode == FeatureConfiguration.TargetEspMode.CARDS) {
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CARDS_COUNT)) return true;
+            y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.CARDS_SPEED)) return true;
+            y += 36f;
+        } else if (mode == FeatureConfiguration.TargetEspMode.LIGHTNING) {
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.LIGHTNING_COUNT)) return true;
+            y += 36f;
+            if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.LIGHTNING_WIDTH)) return true;
+            y += 36f;
         } else if (mode == FeatureConfiguration.TargetEspMode.SOULS_2) {
             if (checkSliderClick(mx, my, rx, rw, y, DraggingSlider.SOUL2_SIZE)) return true;
             y += 36f;
@@ -2163,6 +2235,13 @@ public final class TargetEspFeature {
             case CYLINDER_SPEED -> {
                 FeatureConfiguration.cylinderSpeed = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
             }
+            case CUBE_SIZE -> FeatureConfiguration.cubeSize = Math.round((0.05f + pct * 0.45f) * 100f) / 100f;
+            case CUBE_COUNT -> FeatureConfiguration.cubeCount = Math.round(8f + pct * 22f);
+            case CUBE_SPEED -> FeatureConfiguration.cubeSpeed = Math.round((0.2f + pct * 2.8f) * 10f) / 10f;
+            case CARDS_COUNT -> FeatureConfiguration.cardsCount = Math.round(2f + pct * 10f);
+            case CARDS_SPEED -> FeatureConfiguration.cardsSpeed = Math.round((0.1f + pct * 4.9f) * 10f) / 10f;
+            case LIGHTNING_COUNT -> FeatureConfiguration.lightningCount = Math.round(1f + pct * 5f);
+            case LIGHTNING_WIDTH -> FeatureConfiguration.lightningWidth = Math.round((0.5f + pct * 2.5f) * 10f) / 10f;
             case SOUL2_SIZE -> {
                 FeatureConfiguration.soul2Size = Math.round((0.5f + pct * 2.0f) * 10f) / 10f;
             }

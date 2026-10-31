@@ -10,8 +10,9 @@ import java.util.Locale;
 // === РАЗДЕЛ CLICKGUI: COMBAT (TriggerBot & AimAssist) ===
 public final class CombatSettingsController {
     // TriggerBot animations & state
-    private static boolean draggingDistSlider = false;
-    private static float animatedDistPct = -1f;
+    private static boolean draggingTriggerRange;
+    private static float animatedTriggerReach = -1f;
+    private static boolean triggerModeMenuOpen;
 
     // AimAssist animations & state
     private static int activeAimSlider = 0; // 0=none, 1=speed, 2=fov, 3=dist, 4=shake
@@ -40,13 +41,9 @@ public final class CombatSettingsController {
 
     public static void updateAnimations(float dt) {
         // Trigger
-        float targetTrigPct = (FeatureConfiguration.triggerRange - 2.0f) / (3.0f - 2.0f);
-        targetTrigPct = Math.max(0f, Math.min(1f, targetTrigPct));
-        if (animatedDistPct < 0f) {
-            animatedDistPct = targetTrigPct;
-        } else {
-            animatedDistPct = OverlayTextureRenderer.approach(animatedDistPct, targetTrigPct, dt * 18f);
-        }
+        float reachPct = Math.max(0f, Math.min(1f, (FeatureConfiguration.triggerRange - 1f) / 2f));
+        animatedTriggerReach = animatedTriggerReach < 0f ? reachPct
+                : OverlayTextureRenderer.approach(animatedTriggerReach, reachPct, dt * 18f);
 
         // AimAssist
         float tSpeed = Math.max(0f, Math.min(1f, (FeatureConfiguration.aimAssistSpeed - 10f) / (180f - 10f)));
@@ -88,114 +85,102 @@ public final class CombatSettingsController {
     // === TRIGGERBOT SETTINGS GUI ===
     // =========================================================================
     public static float drawTriggerSettings(Graphics2D g, int mx, int my, float rx, float rw, float startY, boolean popupOpen) {
-        float y = startY;
         g.setFont(OverlayTextureRenderer.FONT_SMALL_BOLD);
         g.setColor(new Color(195, 204, 224));
-        g.drawString(EncryptedStrings.MODE_LBL(), rx, y);
+        g.drawString("Режим", rx, startY + 12f);
+        g.setColor(new Color(28, 38, 49));
+        g.fill(new RoundRectangle2D.Float(rx, startY + 18f, rw, 28f, 7f, 7f));
+        g.setFont(OverlayTextureRenderer.FONT_SMALL);
+        g.setColor(new Color(220, 232, 244));
+        g.drawString(FeatureConfiguration.triggerMode.getDisplayName(), rx + 9f, startY + 37f);
+        g.drawLine(Math.round(rx + rw - 18f), Math.round(startY + 32f),
+                Math.round(rx + rw - 13f), Math.round(startY + 37f));
+        g.drawLine(Math.round(rx + rw - 13f), Math.round(startY + 37f),
+                Math.round(rx + rw - 8f), Math.round(startY + 32f));
 
-        float modeBtnY = y + 6f;
-        float modeBtnH = 22f;
-        float gap = 4f;
-        FeatureConfiguration.PassMode[] modes = FeatureConfiguration.PassMode.values();
-        float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
-
-        for (int i = 0; i < modes.length; i++) {
-            FeatureConfiguration.PassMode tm = modes[i];
-            float bx = rx + i * (modeBtnW + gap);
-            boolean active = (FeatureConfiguration.triggerMode == tm);
-            boolean hov = !popupOpen && mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH;
-
-            g.setColor(active ? new Color(218, 225, 238) : (hov ? new Color(38, 42, 52) : new Color(22, 24, 30)));
-            g.fill(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
-            if (!active) {
-                g.setColor(hov ? new Color(150, 160, 180, 160) : new Color(60, 66, 80, 120));
-                g.setStroke(new BasicStroke(1.0f));
-                g.draw(new RoundRectangle2D.Float(bx, modeBtnY, modeBtnW, modeBtnH, 6f, 6f));
+        float sliderY = startY + 68f;
+        drawTriggerSlider(g, rx, rw, sliderY, "Дистанция",
+                String.format(Locale.ROOT, "%.1f м", FeatureConfiguration.triggerRange),
+                animatedTriggerReach, draggingTriggerRange);
+        if (triggerModeMenuOpen && !popupOpen) {
+            float menuY = startY + 47f;
+            FeatureConfiguration.TriggerMode[] modes = FeatureConfiguration.TriggerMode.values();
+            g.setColor(new Color(23, 32, 42));
+            g.fill(new RoundRectangle2D.Float(rx, menuY, rw, modes.length * 28f, 7f, 7f));
+            for (int i = 0; i < modes.length; i++) {
+                g.setColor(modes[i] == FeatureConfiguration.triggerMode ? Color.WHITE : new Color(180, 195, 210));
+                g.drawString(modes[i].getDisplayName(), rx + 10f, menuY + 18f + i * 28f);
             }
-
-            g.setFont(active ? OverlayTextureRenderer.FONT_SMALL_BOLD : OverlayTextureRenderer.FONT_SMALL);
-            g.setColor(active ? new Color(16, 18, 24) : (hov ? new Color(230, 235, 248) : new Color(170, 178, 195)));
-            String mName = tm.getDisplayName();
-            int mw = g.getFontMetrics().stringWidth(mName);
-            g.drawString(mName, bx + (modeBtnW - mw) / 2f, modeBtnY + 15f);
         }
-
-        y += 42f + aimTargetMenuGap();
-
-        g.setFont(OverlayTextureRenderer.FONT_SMALL_BOLD);
-        g.setColor(new Color(205, 214, 230));
-        g.drawString(EncryptedStrings.DIST_LBL(), rx, y);
-
-        String distStr = String.format(Locale.ROOT, "%.1f m", FeatureConfiguration.triggerRange);
-        int dw = g.getFontMetrics().stringWidth(distStr);
-        g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
-        g.drawString(distStr, rx + rw - dw, y);
-
-        float sliderY = y + 8f;
-        float sliderH = 6f;
-        g.setColor(new Color(0, 0, 0, 75));
-        g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
-        g.setColor(new Color(255, 255, 255, 18));
-        g.setStroke(new BasicStroke(1.0f));
-        g.draw(new RoundRectangle2D.Float(rx, sliderY, rw, sliderH, sliderH, sliderH));
-
-        float pct = Math.max(0f, Math.min(1f, animatedDistPct));
-        float fillW = rw * pct;
-
-        if (fillW > 0.5f) {
-            g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
-            g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, sliderH, sliderH, sliderH));
-        }
-
-        float thumbR = draggingDistSlider ? 13f : 11f;
-        g.setColor(Color.WHITE);
-        g.fill(new Ellipse2D.Float(rx + fillW - thumbR / 2f, sliderY + sliderH / 2f - thumbR / 2f, thumbR, thumbR));
-
-        return y + 36f;
+        return startY + 112f;
     }
 
     public static boolean mouseClickedTrigger(double mx, double my, float rx, float rw, float startY) {
-        float y = startY;
-        float modeBtnY = y + 6f;
-        float modeBtnH = 22f;
-        float gap = 4f;
-        FeatureConfiguration.PassMode[] modes = FeatureConfiguration.PassMode.values();
-        float modeBtnW = (rw - gap * (modes.length - 1)) / modes.length;
-        for (int i = 0; i < modes.length; i++) {
-            float bx = rx + i * (modeBtnW + gap);
-            if (mx >= bx && mx <= bx + modeBtnW && my >= modeBtnY && my <= modeBtnY + modeBtnH) {
-                FeatureConfiguration.triggerMode = modes[i];
+        if (mx < rx || mx > rx + rw) return false;
+        if (triggerModeMenuOpen) {
+            float menuY = startY + 47f;
+            int count = FeatureConfiguration.TriggerMode.values().length;
+            if (my >= menuY && my < menuY + count * 28f) {
+                FeatureConfiguration.triggerMode = FeatureConfiguration.TriggerMode.values()[(int) ((my - menuY) / 28f)];
+                triggerModeMenuOpen = false;
                 FeatureConfiguration.save();
                 return true;
             }
+            triggerModeMenuOpen = false;
         }
-        y += 42f;
-
-        float sliderY = y + 10f;
-        if (mx >= rx - 6 && mx <= rx + rw + 6 && my >= sliderY - 8 && my <= sliderY + 16) {
-            draggingDistSlider = true;
-            updateTriggerDistFromMouse(mx, rx, rw);
+        if (my >= startY + 18f && my < startY + 46f) {
+            triggerModeMenuOpen = true;
+            return true;
+        }
+        if (my >= startY + 92f && my < startY + 110f) {
+            draggingTriggerRange = true;
+            updateTriggerSlider(mx, rx, rw);
             return true;
         }
         return false;
+    }
+
+    public static boolean scrollTriggerSettings(double mx, double my, double amount, float rx, float rw, float startY) {
+        return false;
+    }
+
+    public static void closeTriggerMenu() {
+        triggerModeMenuOpen = false;
+        draggingTriggerRange = false;
     }
 
     public static boolean mouseDraggedTrigger(double mx, float rx, float rw) {
-        if (draggingDistSlider) {
-            updateTriggerDistFromMouse(mx, rx, rw);
-            return true;
+        if (!draggingTriggerRange) return false;
+        updateTriggerSlider(mx, rx, rw);
+        return true;
+    }
+
+    private static float drawTriggerSlider(Graphics2D g, float rx, float rw, float y,
+                                           String label, String value, float pct, boolean dragging) {
+        g.setFont(OverlayTextureRenderer.FONT_SMALL_BOLD);
+        g.setColor(new Color(205, 214, 230));
+        g.drawString(label, rx, y + 14f);
+        g.setFont(OverlayTextureRenderer.FONT_SMALL);
+        g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
+        g.drawString(value, rx + rw - g.getFontMetrics().stringWidth(value), y + 14f);
+        float sliderY = y + 27f;
+        g.setColor(new Color(0, 0, 0, 75));
+        g.fill(new RoundRectangle2D.Float(rx, sliderY, rw, 6f, 6f, 6f));
+        float fillW = rw * Math.max(0f, Math.min(1f, pct));
+        if (fillW > 0.5f) {
+            g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
+            g.fill(new RoundRectangle2D.Float(rx, sliderY, fillW, 6f, 6f, 6f));
         }
-        return false;
+        float thumb = dragging ? 12f : 10f;
+        g.setColor(Color.WHITE);
+        g.fill(new Ellipse2D.Float(rx + fillW - thumb / 2f, sliderY + 3f - thumb / 2f, thumb, thumb));
+        return y + 42f;
     }
 
-    private static void updateTriggerDistFromMouse(double mx, float rx, float rw) {
-        double pct = (mx - rx) / rw;
-        pct = Math.max(0.0, Math.min(1.0, pct));
-        float raw = (float) (2.0 + pct * (3.0 - 2.0));
-        float rounded = Math.round(raw * 10.0f) / 10.0f;
-        FeatureConfiguration.triggerRange = Math.max(2.0f, Math.min(3.0f, rounded));
+    private static void updateTriggerSlider(double mx, float rx, float rw) {
+        double pct = Math.max(0.0, Math.min(1.0, (mx - rx) / rw));
+        FeatureConfiguration.triggerRange = Math.round((1f + (float) pct * 2f) * 10f) / 10f;
     }
-
     // =========================================================================
     // === AIMASSIST SETTINGS GUI ===
     // =========================================================================
@@ -422,8 +407,8 @@ public final class CombatSettingsController {
 
     public static boolean mouseReleased() {
         boolean changed = false;
-        if (draggingDistSlider) {
-            draggingDistSlider = false;
+        if (draggingTriggerRange) {
+            draggingTriggerRange = false;
             changed = true;
         }
         if (activeAimSlider > 0) {

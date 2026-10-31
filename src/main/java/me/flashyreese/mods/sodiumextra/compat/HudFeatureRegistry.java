@@ -36,7 +36,7 @@ public final class HudFeatureRegistry {
             return entry.getName() + " [" + FeatureConfiguration.scanRange + "m]";
         }
         if (entry == FeatureConfiguration.TRIGGER_BOT || FeatureIds.TRIGGER_BOT.equals(entry.id)) {
-            return entry.getName() + " [" + FeatureConfiguration.triggerMode.getDisplayName() + "]";
+            return entry.getName() + " [" + FeatureConfiguration.triggerRange + "м]";
         }
         if (entry == FeatureConfiguration.INVISIBLE_ENTITY_VISIBILITY || FeatureIds.INVISIBLE_ENTITY_VISIBILITY.equals(entry.id)) {
             return entry.getName() + " [" + Math.round(FeatureConfiguration.invisibleOpacity * 100f) + "%]";

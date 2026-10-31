@@ -13,27 +13,24 @@ import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.MaceItem;
+import net.minecraft.item.TridentItem;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class CombatAutomationController {
-    private static final float MIN_ATTACK_COOLDOWN = 1f;
-
     // --- TRIGGERBOT FIELDS ---
-    private static boolean wasOnGround = true;
-    private static long landedTime = 0L;
     private static long lastAttackTime = 0L;
-    private static boolean forwardKeyReleased = false;
-    private static long forwardRestoreTime = 0L;
 
-    // --- AIMASSIST FIELDS (Wexside math engine) ---
+    // --- AIMASSIST FIELDS ---
     private static LivingEntity currentAimTarget = null;
     private static int trackedAimId = -1;
     private static int shakeTargetId = -1;
@@ -84,63 +81,42 @@ public final class CombatAutomationController {
             }
         }
 
-        // 2. TriggerBot: W-Tap восстановление
-        if (forwardKeyReleased && now >= forwardRestoreTime) {
-            restoreForwardKey(client);
-        }
-
-        // Обновление таймера земли
-        boolean onGround = player.isOnGround();
-        if (onGround) {
-            if (!wasOnGround || landedTime == 0L) {
-                landedTime = now;
-            }
-            wasOnGround = true;
-        } else {
-            wasOnGround = false;
-            landedTime = 0L;
-        }
-
-        // Проверка активности триггера
         if (EncryptedStrings.isTampered()
                 || FeatureConfiguration.TRIGGER_BOT == null || !FeatureConfiguration.TRIGGER_BOT.isEnabled()) {
-            if (forwardKeyReleased) {
-                restoreForwardKey(client);
-            }
             return;
         }
-
-        // Не бьем в меню, при смерти, в спектаторе или при использовании предметов
         if (client.currentScreen != null || player.isSpectator() || player.isDead() || player.isUsingItem()) {
             return;
         }
-
-        // Проверка булавы
-        boolean isMaceSmash = isHoldingMace(player) && !onGround && player.getVelocity().y < 0.0 && player.fallDistance >= 2.5f;
-
-        long minInterval = isMaceSmash ? 120L : 60L;
-        if (now - lastAttackTime < minInterval) {
+        if (client.interactionManager.isBreakingBlock()) {
             return;
         }
-
-        float maxRange = FeatureConfiguration.triggerRange;
-        LivingEntity target = getCrosshairTarget(client, player, maxRange);
-        if (target == null) {
+        if (now - lastAttackTime < 50L || player.getAttackCooldownProgress(0.5f) < 0.95f) {
             return;
         }
-
-        if (!isMaceSmash) {
-            if (player.getAttackCooldownProgress(0.5f) < MIN_ATTACK_COOLDOWN) {
-                return;
-            }
-        }
-
-        FeatureConfiguration.PassMode mode = FeatureConfiguration.triggerMode;
-        if (!checkModeConditions(player, mode, onGround, now, isMaceSmash)) {
+        if (!(client.crosshairTarget instanceof EntityHitResult hit)
+                || !(hit.getEntity() instanceof LivingEntity target)
+                || !isValidTriggerTarget(target)) {
             return;
         }
-
-        executeAttack(client, player, target, mode, onGround, now);
+        double reach = Math.min(FeatureConfiguration.triggerRange, player.getEntityInteractionRange());
+        if (player.getEyePos().squaredDistanceTo(hit.getPos()) > reach * reach) {
+            return;
+        }
+        boolean fallingCrit = !player.isOnGround() && player.getVelocity().y < 0.0
+                && player.fallDistance > 0.0f && !player.isTouchingWater()
+                && !player.isClimbing() && !player.hasVehicle()
+                && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
+        FeatureConfiguration.TriggerMode mode = FeatureConfiguration.triggerMode;
+        if (mode == FeatureConfiguration.TriggerMode.CRITICALS && !fallingCrit) return;
+        if (mode == FeatureConfiguration.TriggerMode.SMART && !player.isOnGround() && !fallingCrit) return;
+        if (!player.canSee(target)) {
+            return;
+        }
+        client.interactionManager.attackEntity(player, target);
+        player.swingHand(Hand.MAIN_HAND);
+        TargetEspFeature.onAttack(target);
+        lastAttackTime = now;
     }
 
     // =========================================================================
@@ -288,7 +264,7 @@ public final class CombatAutomationController {
         applied = true;
     }
 
-    // --- АЛГОРИТМЫ WEXSIDE ДЛЯ AIMASSIST ---
+    // --- АЛГОРИТМЫ AIMASSIST ---
     private static LivingEntity selectAimTarget(MinecraftClient client, ClientPlayerEntity player) {
         if (client.world == null) return null;
         float maxRange = FeatureConfiguration.aimAssistRange;
@@ -577,94 +553,14 @@ public final class CombatAutomationController {
     // =========================================================================
     // === TRIGGERBOT МЕТОДЫ ===
     // =========================================================================
-    private static boolean isHoldingMace(ClientPlayerEntity player) {
-        if (player == null) return false;
-        ItemStack stack = player.getMainHandStack();
-        if (stack == null || stack.isEmpty()) return false;
-        return stack.isOf(Items.MACE) || stack.getItem() instanceof MaceItem;
-    }
-
-    private static boolean checkModeConditions(ClientPlayerEntity player, FeatureConfiguration.PassMode mode,
-                                               boolean onGround, long now, boolean isMaceSmash) {
-        if (isMaceSmash) {
-            return true;
-        }
-
-        boolean isFallingCrit = !onGround && player.getVelocity().y < 0.0 && player.fallDistance > 0.0f
-                && !player.isTouchingWater() && !player.isSubmergedInWater()
-                && !player.isClimbing() && !player.hasVehicle()
-                && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
-
-        if (mode == FeatureConfiguration.PassMode.ONLY_CRIT) {
-            return isFallingCrit;
-        } else if (mode == FeatureConfiguration.PassMode.SMART) {
-            if (!onGround) {
-                return isFallingCrit;
-            } else {
-                return (now - landedTime) >= 50L;
-            }
-        } else { // WTAP
-            return true;
-        }
-    }
-
-    private static void executeAttack(MinecraftClient client, ClientPlayerEntity player, LivingEntity target,
-                                      FeatureConfiguration.PassMode mode, boolean onGround, long now) {
-        TargetEspFeature.onAttack(target);
-        client.interactionManager.attackEntity(player, target);
-        player.swingHand(Hand.MAIN_HAND);
-        lastAttackTime = now;
-
-        if (onGround && landedTime > 0L && now - landedTime >= 400L
-                && player.isSprinting() && client.options != null
-                && (mode == FeatureConfiguration.PassMode.WTAP || mode == FeatureConfiguration.PassMode.SMART)) {
-            client.options.forwardKey.setPressed(false);
-            forwardKeyReleased = true;
-            forwardRestoreTime = now + ThreadLocalRandom.current().nextLong(45, 70);
-        }
-    }
-
-    private static LivingEntity getCrosshairTarget(MinecraftClient client, ClientPlayerEntity player, float maxRange) {
-        double reach = Math.min(3.0, maxRange);
-        Vec3d eye = player.getEyePos();
-        Vec3d look = player.getRotationVec(1.0f);
-        Vec3d end = eye.add(look.multiply(reach));
-        HitResult blockHit = player.raycast(reach, 1.0f, false);
-        double distanceSq = blockHit.getType() == HitResult.Type.MISS
-                ? reach * reach : eye.squaredDistanceTo(blockHit.getPos());
-        EntityHitResult hit = ProjectileUtil.raycast(player, eye, end,
-                player.getBoundingBox().stretch(look.multiply(reach)).expand(1.0),
-                entity -> entity instanceof LivingEntity living
-                        && living != player && !(living instanceof ArmorStandEntity)
-                        && living.isAlive() && !living.isDead() && living.getHealth() > 0.0f
-                        && (!(living instanceof PlayerEntity p) || (!p.isCreative() && !p.isSpectator())),
-                distanceSq);
-        return hit != null && hit.getEntity() instanceof LivingEntity living ? living : null;
-    }
-
-    private static void restoreForwardKey(MinecraftClient client) {
-        forwardKeyReleased = false;
-        forwardRestoreTime = 0L;
-        if (client != null && client.options != null && client.getWindow() != null) {
-            long handle = client.getWindow().getHandle();
-            KeyBinding key = client.options.forwardKey;
-            InputUtil.Key boundKey = InputUtil.fromTranslationKey(key.getBoundKeyTranslationKey());
-            boolean physicallyHeld = false;
-            if (boundKey.getCategory() == InputUtil.Type.KEYSYM && boundKey.getCode() >= 0) {
-                physicallyHeld = GLFW.glfwGetKey(handle, boundKey.getCode()) == GLFW.GLFW_PRESS;
-            } else if (boundKey.getCategory() == InputUtil.Type.MOUSE && boundKey.getCode() >= 0) {
-                physicallyHeld = GLFW.glfwGetMouseButton(handle, boundKey.getCode()) == GLFW.GLFW_PRESS;
-            }
-            key.setPressed(physicallyHeld);
-        }
+    private static boolean isValidTriggerTarget(LivingEntity living) {
+        if (living instanceof ArmorStandEntity || !living.isAlive() || living.isDead() || living.getHealth() <= 0f) return false;
+        if (living instanceof PlayerEntity p && (p.isCreative() || p.isSpectator())) return false;
+        return living instanceof PlayerEntity;
     }
 
     private static void resetAll(MinecraftClient client) {
-        wasOnGround = false;
-        landedTime = 0L;
-        if (forwardKeyReleased) {
-            restoreForwardKey(client);
-        }
+        lastAttackTime = 0L;
         resetAssist();
     }
 }

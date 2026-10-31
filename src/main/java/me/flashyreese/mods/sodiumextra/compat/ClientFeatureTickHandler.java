@@ -24,5 +24,6 @@ final class ClientFeatureTickHandler {
         AutoPveFeature.tick(client);
         TargetEspFeature.tick(client);
         WardenEspFeature.tick(client);
+        AuctionHelperFeature.tick(client);
     }
 }

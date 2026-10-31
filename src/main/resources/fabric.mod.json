@@ -4,16 +4,7 @@
   "name": "Movic",
   "version": "1.0.10",
   "description": "Movic client utilities",
-  "authors": [
-    "toni",
-    "LambdAurora"
-  ],
-  "contact": {
-    "sources": "https://github.com/txnimc/SodiumDynamicLights",
-    "issues": "https://github.com/txnimc/SodiumDynamicLights/issues"
-  },
   "license": "MIT",
-  "icon": "assets/sodiumdynamiclights/textures/mod_logo.png",
   "environment": "client",
   "entrypoints": {
     "client": [

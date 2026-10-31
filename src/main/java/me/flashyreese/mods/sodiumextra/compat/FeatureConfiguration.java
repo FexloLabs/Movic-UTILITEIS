@@ -67,18 +67,11 @@ public class FeatureConfiguration {
         }
     }
 
-    public enum PassMode {
-        SMART,
-        WTAP,
-        ONLY_CRIT;
-
-        public String getDisplayName() {
-            return switch (this) {
-                case SMART -> EncryptedStrings.MODE_SMART();
-                case WTAP -> EncryptedStrings.MODE_WTAP();
-                case ONLY_CRIT -> EncryptedStrings.MODE_CRIT();
-            };
-        }
+    public enum TriggerMode {
+        NORMAL("Обычный"), SMART("Умный"), CRITICALS("Только криты");
+        private final String label;
+        TriggerMode(String label) { this.label = label; }
+        public String getDisplayName() { return label; }
     }
 
     public enum TargetEspMode {
@@ -88,7 +81,10 @@ public class FeatureConfiguration {
         SPARKS,
         SQUARE,
         SQUARE_2,
-        CYLINDER;
+        CYLINDER,
+        CUBE,
+        CARDS,
+        LIGHTNING;
 
         public String getDisplayName() {
             return switch (this) {
@@ -99,6 +95,9 @@ public class FeatureConfiguration {
                 case SQUARE -> EncryptedStrings.MODE_SQUARE();
                 case SQUARE_2 -> EncryptedStrings.MODE_SQUARE_2();
                 case CYLINDER -> EncryptedStrings.MODE_CYLINDER();
+                case CUBE -> "Кубик";
+                case CARDS -> "Карты";
+                case LIGHTNING -> "Молнии";
             };
         }
     }
@@ -168,7 +167,7 @@ public class FeatureConfiguration {
             return switch (id) {
                 case FeatureIds.ANCIENT_DEBRIS -> EncryptedStrings.MOD_FT();
                 case FeatureIds.HIDE_LAVA -> EncryptedStrings.MOD_LAVA();
-                case FeatureIds.TRIGGER_BOT -> EncryptedStrings.MOD_TRIGGER();
+                case FeatureIds.TRIGGER_BOT -> "ТриггерБот";
                 case FeatureIds.TARGET_ESP -> EncryptedStrings.MOD_TARGET_ESP();
                 case FeatureIds.AIM_ASSIST -> EncryptedStrings.MOD_AIM_ASSIST();
                 case FeatureIds.INVISIBLE_ENTITY_VISIBILITY -> EncryptedStrings.MOD_INVISIBLE_SEE();
@@ -176,6 +175,7 @@ public class FeatureConfiguration {
                 case FeatureIds.WATERMARK -> "Watermark";
                 case FeatureIds.TARGET_HUD -> "Target HUD";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.MOD_WARDEN_ESP();
+                case FeatureIds.AUCTION_HELPER -> "Auction Helper";
                 default -> EncryptedStrings.MOD_ARRAY();
             };
         }
@@ -184,7 +184,7 @@ public class FeatureConfiguration {
             return switch (id) {
                 case FeatureIds.ANCIENT_DEBRIS -> EncryptedStrings.DESC_FT();
                 case FeatureIds.HIDE_LAVA -> EncryptedStrings.DESC_LAVA();
-                case FeatureIds.TRIGGER_BOT -> EncryptedStrings.DESC_TRIGGER();
+                case FeatureIds.TRIGGER_BOT -> "Атакует цель под прицелом с выбранными условиями, дистанцией и кулдауном.";
                 case FeatureIds.TARGET_ESP -> EncryptedStrings.DESC_TARGET_ESP();
                 case FeatureIds.AIM_ASSIST -> EncryptedStrings.DESC_AIM_ASSIST();
                 case FeatureIds.INVISIBLE_ENTITY_VISIBILITY -> EncryptedStrings.DESC_INVISIBLE_SEE();
@@ -229,6 +229,7 @@ public class FeatureConfiguration {
     public static FeatureEntry WATERMARK;
     public static FeatureEntry TARGET_HUD;
     public static FeatureEntry WARDEN_ESP;
+    public static FeatureEntry AUCTION_HELPER;
 
     public enum WatermarkItem {
         NONE("Нет"), TIME("Время"), FPS("FPS"), PING("Пинг"), TPS("TPS"), PVP("PvP");
@@ -265,11 +266,13 @@ public class FeatureConfiguration {
     public static volatile int arrowRange = 50;
 
     public static volatile int scanRange = 75;
-    public static volatile PassMode triggerMode = PassMode.SMART;
+    public static volatile TriggerMode triggerMode = TriggerMode.NORMAL;
     public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
     public static float hudPosY = 10f;
     public static float hudScale = 1f;
+    public static float menuOffsetX = 0f;
+    public static float menuOffsetY = 0f;
 
     public static float clampHudScale(float scale) {
         return Float.isFinite(scale) ? Math.max(0.6f, Math.min(2f, scale)) : 1f;
@@ -313,14 +316,24 @@ public class FeatureConfiguration {
     public static volatile float square2Speed = 2.5f;
     public static volatile float cylinderSize = 1.0f;
     public static volatile float cylinderSpeed = 1.2f;
+    public static volatile float cubeSize = 0.12f;
+    public static volatile int cubeCount = 20;
+    public static volatile float cubeSpeed = 1.0f;
+    public static volatile int cardsCount = 4;
+    public static volatile float cardsSpeed = 1.0f;
+    public static volatile int lightningCount = 3;
+    public static volatile float lightningWidth = 1.0f;
 
     public static volatile int soulColor = 0xA855F7;  // Neon Purple
     public static volatile int soul2Color = 0xA855F7; // Neon Purple
     public static volatile int swordColor = 0xA855F7; // Neon Purple
     public static volatile int sparkColor = 0xF59E0B; // Golden Amber
     public static volatile int squareColor = 0x00E5FF; // Neon Cyan
-    public static volatile int square2Color = 0x7353FF; // Pulse Violet
+    public static volatile int square2Color = 0x7353FF; // Фиолетовый
     public static volatile int cylinderColor = 0x6366F1; // Indigo / Purple
+    public static volatile int cubeColor = 0xA855F7;
+    public static volatile int cardsColor = 0xA855F7;
+    public static volatile int lightningColor = 0xA855F7;
 
     public static int getTargetEspColor(TargetEspMode mode, double time) {
         int col = switch (mode) {
@@ -331,6 +344,9 @@ public class FeatureConfiguration {
             case SQUARE -> squareColor;
             case SQUARE_2 -> square2Color;
             case CYLINDER -> cylinderColor;
+            case CUBE -> cubeColor;
+            case CARDS -> cardsColor;
+            case LIGHTNING -> lightningColor;
         };
         if (col == -1) {
             float hue = (float) ((time * 0.35) % 1.0);
@@ -348,6 +364,9 @@ public class FeatureConfiguration {
             case SQUARE -> squareColor;
             case SQUARE_2 -> square2Color;
             case CYLINDER -> cylinderColor;
+            case CUBE -> cubeColor;
+            case CARDS -> cardsColor;
+            case LIGHTNING -> lightningColor;
         };
     }
 
@@ -360,6 +379,9 @@ public class FeatureConfiguration {
             case SQUARE -> squareColor = color;
             case SQUARE_2 -> square2Color = color;
             case CYLINDER -> cylinderColor = color;
+            case CUBE -> cubeColor = color;
+            case CARDS -> cardsColor = color;
+            case LIGHTNING -> lightningColor = color;
         }
         save();
     }
@@ -389,6 +411,7 @@ public class FeatureConfiguration {
         TargetEspFeature.registerEntries();
         PlayerDirectionIndicator.registerEntries();
         WardenEspFeature.registerEntries();
+        AuctionHelperFeature.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -466,11 +489,14 @@ public class FeatureConfiguration {
     static Properties buildConfigProperties() {
         Properties props = new Properties();
         props.setProperty("r", String.valueOf(scanRange));
-        props.setProperty("tm", triggerMode.name());
+        props.setProperty("trigger.mode", triggerMode.name());
         props.setProperty("tr", String.format(Locale.ROOT, "%.2f", triggerRange));
+        AuctionHelperFeature.writeConfig(props);
         props.setProperty("hx", String.valueOf(hudPosX));
         props.setProperty("hy", String.valueOf(hudPosY));
         props.setProperty("hs", String.valueOf(hudScale));
+        props.setProperty("menu.x", String.valueOf(menuOffsetX));
+        props.setProperty("menu.y", String.valueOf(menuOffsetY));
         props.setProperty("wm.x", String.valueOf(watermarkPosX));
         props.setProperty("wm.y", String.valueOf(watermarkPosY));
         props.setProperty("wm.scale", String.valueOf(watermarkScale));
@@ -522,6 +548,16 @@ public class FeatureConfiguration {
         props.setProperty("tesp.qcol", String.valueOf(squareColor));
         props.setProperty("tesp.q2col", String.valueOf(square2Color));
         props.setProperty("tesp.ccol", String.valueOf(cylinderColor));
+        props.setProperty("tesp.cube.size", String.valueOf(cubeSize));
+        props.setProperty("tesp.cube.count", String.valueOf(cubeCount));
+        props.setProperty("tesp.cube.speed", String.valueOf(cubeSpeed));
+        props.setProperty("tesp.cards.count", String.valueOf(cardsCount));
+        props.setProperty("tesp.cards.speed", String.valueOf(cardsSpeed));
+        props.setProperty("tesp.light.count", String.valueOf(lightningCount));
+        props.setProperty("tesp.light.width", String.valueOf(lightningWidth));
+        props.setProperty("tesp.cubecol", String.valueOf(cubeColor));
+        props.setProperty("tesp.cardscol", String.valueOf(cardsColor));
+        props.setProperty("tesp.lightcol", String.valueOf(lightningColor));
         props.setProperty("invis.op", String.format(Locale.ROOT, "%.2f", invisibleOpacity));
         props.setProperty("arrow.r", String.valueOf(arrowRange));
 
@@ -537,21 +573,20 @@ public class FeatureConfiguration {
     static synchronized void applyConfigProperties(Properties props, boolean applyCamoFields) {
         try {
             scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
-            String tmStr = props.getProperty("tm", PassMode.SMART.name());
-            try {
-                triggerMode = PassMode.valueOf(tmStr);
-            } catch (IllegalArgumentException ignored) {
-                triggerMode = PassMode.SMART;
-            }
+            try { triggerMode = TriggerMode.valueOf(props.getProperty("trigger.mode", TriggerMode.NORMAL.name())); }
+            catch (IllegalArgumentException ignored) { triggerMode = TriggerMode.NORMAL; }
             try {
                 float trVal = Float.parseFloat(props.getProperty("tr", "3.0"));
-                triggerRange = Math.max(2.0f, Math.min(3.0f, trVal));
+                triggerRange = Float.isFinite(trVal) ? Math.max(1.0f, Math.min(3.0f, trVal)) : 3.0f;
             } catch (NumberFormatException ignored) {
                 triggerRange = 3.0f;
             }
+            AuctionHelperFeature.readConfig(props);
             hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
             hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
             hudScale = clampHudScale(props.getProperty("hs", "1"));
+            try { menuOffsetX = Float.parseFloat(props.getProperty("menu.x", "0")); } catch (NumberFormatException ignored) { menuOffsetX = 0f; }
+            try { menuOffsetY = Float.parseFloat(props.getProperty("menu.y", "0")); } catch (NumberFormatException ignored) { menuOffsetY = 0f; }
             watermarkPosX = Float.parseFloat(props.getProperty("wm.x", "8"));
             watermarkPosY = Float.parseFloat(props.getProperty("wm.y", "8"));
             watermarkScale = clampHudScale(props.getProperty("wm.scale", "1"));
@@ -690,6 +725,22 @@ public class FeatureConfiguration {
                 cylinderColor = Integer.parseInt(props.getProperty("tesp.ccol", String.valueOf(0x6366F1)));
             } catch (NumberFormatException ignored) {}
             try {
+                cubeColor = Integer.parseInt(props.getProperty("tesp.cubecol", String.valueOf(0xA855F7)));
+            } catch (NumberFormatException ignored) {}
+            try {
+                cardsColor = Integer.parseInt(props.getProperty("tesp.cardscol", String.valueOf(0xA855F7)));
+            } catch (NumberFormatException ignored) {}
+            try {
+                lightningColor = Integer.parseInt(props.getProperty("tesp.lightcol", String.valueOf(0xA855F7)));
+            } catch (NumberFormatException ignored) {}
+            try { cubeSize = Math.max(0.05f, Math.min(0.5f, Float.parseFloat(props.getProperty("tesp.cube.size", "0.12")))); } catch (NumberFormatException ignored) {}
+            try { cubeCount = Math.max(8, Math.min(30, Integer.parseInt(props.getProperty("tesp.cube.count", "20")))); } catch (NumberFormatException ignored) {}
+            try { cubeSpeed = Math.max(0.2f, Math.min(3f, Float.parseFloat(props.getProperty("tesp.cube.speed", "1")))); } catch (NumberFormatException ignored) {}
+            try { cardsCount = Math.max(2, Math.min(12, Integer.parseInt(props.getProperty("tesp.cards.count", "4")))); } catch (NumberFormatException ignored) {}
+            try { cardsSpeed = Math.max(0.1f, Math.min(5f, Float.parseFloat(props.getProperty("tesp.cards.speed", "1")))); } catch (NumberFormatException ignored) {}
+            try { lightningCount = Math.max(1, Math.min(6, Integer.parseInt(props.getProperty("tesp.light.count", "3")))); } catch (NumberFormatException ignored) {}
+            try { lightningWidth = Math.max(0.5f, Math.min(3f, Float.parseFloat(props.getProperty("tesp.light.width", "1")))); } catch (NumberFormatException ignored) {}
+            try {
                 invisibleOpacity = Math.max(0.10f, Math.min(1.0f, Float.parseFloat(props.getProperty("invis.op", "0.60"))));
             } catch (NumberFormatException ignored) {}
             try {
@@ -788,13 +839,7 @@ public class FeatureConfiguration {
                 "  \"version\": \"1.0.10\",\n" +
                 "  \"name\": \"" + escapeJson(name) + "\",\n" +
                 "  \"description\": \"" + escapeJson(description) + "\",\n" +
-                "  \"authors\": [\"toni\", \"LambdAurora\"],\n" +
-                "  \"contact\": {\n" +
-                "    \"sources\": \"https://github.com/txnimc/SodiumDynamicLights\",\n" +
-                "    \"issues\": \"https://github.com/txnimc/SodiumDynamicLights/issues\"\n" +
-                "  },\n" +
                 "  \"license\": \"MIT\",\n" +
-                "  \"icon\": \"assets/sodiumdynamiclights/textures/mod_logo.png\",\n" +
                 "  \"environment\": \"client\",\n" +
                 "  \"entrypoints\": { \"client\": [\"me.flashyreese.mods.sodiumextra.compat.MovicClientInitializer\"] },\n" +
                 "  \"mixins\": [\"sodium-compat.mixins.json\"],\n" +
