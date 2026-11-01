@@ -1,6 +1,7 @@
 package me.flashyreese.mods.sodiumextra.compat.mixin;
 
 import me.flashyreese.mods.sodiumextra.compat.WatermarkHud;
+import me.flashyreese.mods.sodiumextra.compat.PanicController;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class WorldTimeUpdateMixin {
     @Inject(method = "onWorldTimeUpdate", at = @At("TAIL"))
     private void movic$onWorldTimeUpdate(WorldTimeUpdateS2CPacket packet, CallbackInfo ci) {
+        if (PanicController.isActive()) return;
         WatermarkHud.onWorldTimePacket();
     }
 }

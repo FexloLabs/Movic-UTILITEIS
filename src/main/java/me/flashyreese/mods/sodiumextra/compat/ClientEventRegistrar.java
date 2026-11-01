@@ -14,12 +14,18 @@ final class ClientEventRegistrar {
         ClientFeatureTickHandler tickPipeline = new ClientFeatureTickHandler();
         ClientTickEvents.START_CLIENT_TICK.register(tickPipeline::tick);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (PanicController.isActive()) return ActionResult.PASS;
             TargetEspFeature.onAttack(entity);
             return ActionResult.PASS;
         });
-        WorldRenderEvents.START_MAIN.register(context ->
-                CombatAutomationController.onRenderFrame(MinecraftClient.getInstance()));
-        WorldRenderEvents.END_MAIN.register(VisualFeatureSettings::renderWorld);
-        WorldRenderEvents.END_MAIN.register(TargetEspFeature::render);
+        WorldRenderEvents.START_MAIN.register(context -> {
+            if (!PanicController.isActive()) CombatAutomationController.onRenderFrame(MinecraftClient.getInstance());
+        });
+        WorldRenderEvents.END_MAIN.register(context -> {
+            if (!PanicController.isActive()) VisualFeatureSettings.renderWorld(context);
+        });
+        WorldRenderEvents.END_MAIN.register(context -> {
+            if (!PanicController.isActive()) TargetEspFeature.render(context);
+        });
     }
 }

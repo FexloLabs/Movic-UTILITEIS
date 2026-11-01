@@ -15,22 +15,28 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class FeatureProfileStorage {
     private static final AtomicBoolean DIALOG_OPEN = new AtomicBoolean(false);
+    private static volatile Thread activeWorker;
 
     private FeatureProfileStorage() {}
 
+    static void shutdownForPanic() {
+        Thread worker = activeWorker;
+        if (worker != null) worker.interrupt();
+    }
+
     public static void saveWithDialog(Runnable onSuccess) {
-        if (EncryptedStrings.isTampered() || !DIALOG_OPEN.compareAndSet(false, true)) return;
+        if (PanicController.isActive() || EncryptedStrings.isTampered() || !DIALOG_OPEN.compareAndSet(false, true)) return;
         Thread t = new Thread(() -> {
             try {
                 String path = chooseFileNative(true);
-                if (path != null && !path.trim().isEmpty()) {
+                if (!PanicController.isActive() && path != null && !path.trim().isEmpty()) {
                     File out = new File(path.trim());
                     Properties props = FeatureConfiguration.buildConfigProperties();
                     try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                         props.store(baos, null);
                         byte[] encrypted = EncryptedStrings.cipherBytes(baos.toByteArray());
                         Files.write(out.toPath(), encrypted);
-                        if (onSuccess != null) {
+                        if (!PanicController.isActive() && onSuccess != null) {
                             MinecraftClient mc = MinecraftClient.getInstance();
                             if (mc != null) mc.execute(onSuccess);
                         }
@@ -39,18 +45,20 @@ public final class FeatureProfileStorage {
             } catch (Throwable ignored) {
             } finally {
                 DIALOG_OPEN.set(false);
+                activeWorker = null;
             }
         }, "Sodium-IO-Worker");
         t.setDaemon(true);
+        activeWorker = t;
         t.start();
     }
 
     public static void loadWithDialog(Runnable onSuccess) {
-        if (EncryptedStrings.isTampered() || !DIALOG_OPEN.compareAndSet(false, true)) return;
+        if (PanicController.isActive() || EncryptedStrings.isTampered() || !DIALOG_OPEN.compareAndSet(false, true)) return;
         Thread t = new Thread(() -> {
             try {
                 String path = chooseFileNative(false);
-                if (path != null && !path.trim().isEmpty()) {
+                if (!PanicController.isActive() && path != null && !path.trim().isEmpty()) {
                     File in = new File(path.trim());
                     if (in.isFile() && in.exists()) {
                         byte[] raw = Files.readAllBytes(in.toPath());
@@ -64,6 +72,7 @@ public final class FeatureProfileStorage {
                         MinecraftClient mc = MinecraftClient.getInstance();
                         if (mc != null) {
                             mc.execute(() -> {
+                                if (PanicController.isActive()) return;
                                 FeatureConfiguration.applyConfigProperties(props, true);
                                 FeatureConfiguration.save();
                                 if (onSuccess != null) onSuccess.run();
@@ -74,9 +83,11 @@ public final class FeatureProfileStorage {
             } catch (Throwable ignored) {
             } finally {
                 DIALOG_OPEN.set(false);
+                activeWorker = null;
             }
         }, "Sodium-IO-Worker");
         t.setDaemon(true);
+        activeWorker = t;
         t.start();
     }
 

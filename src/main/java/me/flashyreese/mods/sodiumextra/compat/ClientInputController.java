@@ -8,6 +8,7 @@ final class ClientInputController {
     private boolean guiKeyWasDown;
 
     void handle(MinecraftClient client) {
+        if (PanicController.isActive()) return;
         if (client.getWindow() == null) return;
         long window = client.getWindow().getHandle();
 

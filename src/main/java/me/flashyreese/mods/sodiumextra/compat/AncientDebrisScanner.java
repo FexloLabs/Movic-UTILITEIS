@@ -1,6 +1,7 @@
 package me.flashyreese.mods.sodiumextra.compat;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ByteOpenHashMap;
@@ -23,8 +24,6 @@ import net.minecraft.world.EmptyBlockView;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.WorldChunk;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,7 +50,12 @@ public final class AncientDebrisScanner {
 
     private static volatile List<BlockPos> targets = new ArrayList<>();
     private static int tickCounter = 0;
-    private static RenderLayer layer;
+    private static final int FILL_BOTTOM = 0x48FF791C;
+    private static final int FILL_TOP = 0x58FFE65B;
+    private static final int OUTLINE_BOTTOM = 0xFFFF8A24;
+    private static final int OUTLINE_TOP = 0xFFFFE45B;
+    private static RenderLayer fillLayer;
+    private static RenderLayer outlineLayer;
 
     private AncientDebrisScanner() {}
 
@@ -61,23 +65,44 @@ public final class AncientDebrisScanner {
         }
     }
 
+    public static void shutdownForPanic() {
+        clearTargets();
+        WORKER_POOL.shutdownNow();
+    }
+
     public static void requestImmediateRescan() {
         tickCounter = RESCAN_TICKS;
     }
 
-    private static RenderLayer layer() {
-        if (layer == null) {
+    private static RenderLayer outlineLayer() {
+        if (outlineLayer == null) {
             RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.RENDERTYPE_LINES_SNIPPET)
-                    .withLocation(Identifier.of("sodium", "pipeline/chunk_edge_pass"))
+                    .withLocation(Identifier.of("sodium", "pipeline/ancient_debris_outline"))
                     .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
                     .withDepthWrite(false)
                     .build();
-            layer = RenderLayer.of("sodium_edge_pass", RenderSetup.builder(pipeline).build());
+            outlineLayer = RenderLayer.of("sodium_ancient_debris_outline", RenderSetup.builder(pipeline).build());
         }
-        return layer;
+        return outlineLayer;
+    }
+
+    private static RenderLayer fillLayer() {
+        if (fillLayer == null) {
+            RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.POSITION_COLOR_SNIPPET)
+                    .withLocation(Identifier.of("sodium", "pipeline/ancient_debris_fill"))
+                    .withCull(false)
+                    .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+                    .withDepthWrite(false)
+                    .withBlend(BlendFunction.TRANSLUCENT)
+                    .build();
+            fillLayer = RenderLayer.of("sodium_ancient_debris_fill",
+                    RenderSetup.builder(pipeline).translucent().build());
+        }
+        return fillLayer;
     }
 
     public static void tick(MinecraftClient client) {
+        if (PanicController.isActive()) return;
         boolean ftEnabled = !EncryptedStrings.isTampered()
                 && FeatureConfiguration.ANCIENT_DEBRIS != null && FeatureConfiguration.ANCIENT_DEBRIS.isEnabled();
         if (!ftEnabled || client.world == null || client.player == null) {
@@ -118,31 +143,88 @@ public final class AncientDebrisScanner {
         }
         Camera camera = client.gameRenderer.getCamera();
         Vec3d cam = camera.getCameraPos();
-        Quaternionf rot = camera.getRotation();
-        Vector3f fwd = new Vector3f(0, 0, -1).rotate(rot).mul(0.3f);
-
         MatrixStack.Entry entry = context.matrices().peek();
         VertexConsumerProvider consumers = context.consumers();
-        RenderLayer l = layer();
-        VertexConsumer vc = consumers.getBuffer(l);
+        RenderLayer fill = fillLayer();
+        VertexConsumer fillVertices = consumers.getBuffer(fill);
 
         double maxDist = FeatureConfiguration.scanRange;
         double maxDistSq = maxDist * maxDist;
 
         for (BlockPos pos : targets) {
             if (pos.getSquaredDistance(cam.x, cam.y, cam.z) > maxDistSq) continue;
-            float tx = (float) (pos.getX() + 0.5 - cam.x);
-            float ty = (float) (pos.getY() + 0.5 - cam.y);
-            float tz = (float) (pos.getZ() + 0.5 - cam.z);
-            Vector3f dir = new Vector3f(tx - fwd.x, ty - fwd.y, tz - fwd.z);
-            if (dir.lengthSquared() < 1e-6f) continue;
-            dir.normalize();
-            vc.vertex(entry, fwd.x, fwd.y, fwd.z).color(0xFFFF8800).normal(entry, dir.x, dir.y, dir.z).lineWidth(2.0f);
-            vc.vertex(entry, tx, ty, tz).color(0xFFFF8800).normal(entry, dir.x, dir.y, dir.z).lineWidth(2.0f);
+            drawFill(fillVertices, entry,
+                    (float) (pos.getX() - cam.x), (float) (pos.getY() - cam.y), (float) (pos.getZ() - cam.z));
         }
         if (consumers instanceof VertexConsumerProvider.Immediate imm) {
-            imm.draw(l);
+            imm.draw(fill);
         }
+
+        RenderLayer outline = outlineLayer();
+        VertexConsumer outlineVertices = consumers.getBuffer(outline);
+        for (BlockPos pos : targets) {
+            if (pos.getSquaredDistance(cam.x, cam.y, cam.z) > maxDistSq) continue;
+            drawOutline(outlineVertices, entry,
+                    (float) (pos.getX() - cam.x), (float) (pos.getY() - cam.y), (float) (pos.getZ() - cam.z));
+        }
+        if (consumers instanceof VertexConsumerProvider.Immediate imm) {
+            imm.draw(outline);
+        }
+    }
+
+    private static void drawFill(VertexConsumer vc, MatrixStack.Entry entry, float x, float y, float z) {
+        float x0 = x - 0.008f, y0 = y - 0.008f, z0 = z - 0.008f;
+        float x1 = x + 1.008f, y1 = y + 1.008f, z1 = z + 1.008f;
+        quad(vc, entry, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0,
+                FILL_BOTTOM, FILL_BOTTOM, FILL_TOP, FILL_TOP);
+        quad(vc, entry, x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1,
+                FILL_BOTTOM, FILL_BOTTOM, FILL_TOP, FILL_TOP);
+        quad(vc, entry, x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1,
+                FILL_BOTTOM, FILL_BOTTOM, FILL_TOP, FILL_TOP);
+        quad(vc, entry, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0,
+                FILL_BOTTOM, FILL_BOTTOM, FILL_TOP, FILL_TOP);
+        quad(vc, entry, x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0,
+                FILL_BOTTOM, FILL_BOTTOM, FILL_BOTTOM, FILL_BOTTOM);
+        quad(vc, entry, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1,
+                FILL_TOP, FILL_TOP, FILL_TOP, FILL_TOP);
+    }
+
+    private static void quad(VertexConsumer vc, MatrixStack.Entry entry,
+                             float x0, float y0, float z0, float x1, float y1, float z1,
+                             float x2, float y2, float z2, float x3, float y3, float z3,
+                             int c0, int c1, int c2, int c3) {
+        vc.vertex(entry, x0, y0, z0).color(c0);
+        vc.vertex(entry, x1, y1, z1).color(c1);
+        vc.vertex(entry, x2, y2, z2).color(c2);
+        vc.vertex(entry, x3, y3, z3).color(c3);
+    }
+
+    private static void drawOutline(VertexConsumer vc, MatrixStack.Entry entry, float x, float y, float z) {
+        float x0 = x - 0.012f, y0 = y - 0.012f, z0 = z - 0.012f;
+        float x1 = x + 1.012f, y1 = y + 1.012f, z1 = z + 1.012f;
+        line(vc, entry, x0, y0, z0, x1, y0, z0, OUTLINE_BOTTOM, OUTLINE_BOTTOM);
+        line(vc, entry, x1, y0, z0, x1, y0, z1, OUTLINE_BOTTOM, OUTLINE_BOTTOM);
+        line(vc, entry, x1, y0, z1, x0, y0, z1, OUTLINE_BOTTOM, OUTLINE_BOTTOM);
+        line(vc, entry, x0, y0, z1, x0, y0, z0, OUTLINE_BOTTOM, OUTLINE_BOTTOM);
+        line(vc, entry, x0, y1, z0, x1, y1, z0, OUTLINE_TOP, OUTLINE_TOP);
+        line(vc, entry, x1, y1, z0, x1, y1, z1, OUTLINE_TOP, OUTLINE_TOP);
+        line(vc, entry, x1, y1, z1, x0, y1, z1, OUTLINE_TOP, OUTLINE_TOP);
+        line(vc, entry, x0, y1, z1, x0, y1, z0, OUTLINE_TOP, OUTLINE_TOP);
+        line(vc, entry, x0, y0, z0, x0, y1, z0, OUTLINE_BOTTOM, OUTLINE_TOP);
+        line(vc, entry, x1, y0, z0, x1, y1, z0, OUTLINE_BOTTOM, OUTLINE_TOP);
+        line(vc, entry, x1, y0, z1, x1, y1, z1, OUTLINE_BOTTOM, OUTLINE_TOP);
+        line(vc, entry, x0, y0, z1, x0, y1, z1, OUTLINE_BOTTOM, OUTLINE_TOP);
+    }
+
+    private static void line(VertexConsumer vc, MatrixStack.Entry entry,
+                             float x0, float y0, float z0, float x1, float y1, float z1,
+                             int startColor, int endColor) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        vc.vertex(entry, x0, y0, z0).color(startColor)
+                .normal(entry, dx / length, dy / length, dz / length).lineWidth(2.5f);
+        vc.vertex(entry, x1, y1, z1).color(endColor)
+                .normal(entry, dx / length, dy / length, dz / length).lineWidth(2.5f);
     }
 
     private static WorldChunk lastChunk;
@@ -184,7 +266,9 @@ public final class AncientDebrisScanner {
         BlockPos.Mutable n = new BlockPos.Mutable();
 
         for (int cx = pcx - radiusChunks; cx <= pcx + radiusChunks; cx++) {
+            if (Thread.currentThread().isInterrupted() || PanicController.isActive()) return List.of();
             for (int cz = pcz - radiusChunks; cz <= pcz + radiusChunks; cz++) {
+                if (Thread.currentThread().isInterrupted() || PanicController.isActive()) return List.of();
                 WorldChunk chunk = world.getChunkManager().getWorldChunk(cx, cz);
                 if (chunk == null) continue;
                 ChunkSection[] sections = chunk.getSectionArray();
@@ -219,6 +303,7 @@ public final class AncientDebrisScanner {
         Direction[] dirs = Direction.values();
 
         for (BlockPos deb : candidates) {
+            if (Thread.currentThread().isInterrupted() || PanicController.isActive()) return List.of();
             VISITED.clear();
             int head = 0, tail = 0;
             for (Direction d : dirs) {
@@ -230,6 +315,7 @@ public final class AncientDebrisScanner {
             }
             boolean reachedPlayer = false;
             while (head < tail && tail < PER_NODE_BFS_LIMIT) {
+                if (Thread.currentThread().isInterrupted() || PanicController.isActive()) return List.of();
                 long cur = BFS_QUEUE[head++];
                 if (cur == eyeKey || cur == feetKey) {
                     reachedPlayer = true;

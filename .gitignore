@@ -7,3 +7,8 @@ out/
 *.iws
 .vscode/
 *.log
+run/
+cosmetics/
+*.jar
+!Movic.jar
+!gradle/wrapper/gradle-wrapper.jar

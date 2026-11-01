@@ -133,6 +133,13 @@ public final class TargetEspFeature {
 
     private TargetEspFeature() {}
 
+    static void clearForPanic() {
+        lastTarget = null;
+        lastAttackTime = 0L;
+        renderAlpha = 0f;
+        ghostPhysics.clear();
+    }
+
     public static void closeModeMenu() {
         modeMenuOpen = false;
         modeMenuProgress = 0f;
@@ -233,7 +240,7 @@ public final class TargetEspFeature {
                 (proxy, method, args) -> {
                     if ("getLuminance".equals(method.getName())) {
                         Object entity = args[0];
-                        if (entity == lastTarget && lastTarget != null && renderAlpha > 0.05f) {
+                        if (!PanicController.isActive() && entity == lastTarget && lastTarget != null && renderAlpha > 0.05f) {
                             return 15; // Максимальная яркость динамического освещения цели и души
                         }
                         return 0;

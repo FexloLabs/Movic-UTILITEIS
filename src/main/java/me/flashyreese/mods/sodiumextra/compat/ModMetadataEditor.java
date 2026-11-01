@@ -38,7 +38,7 @@ public final class ModMetadataEditor {
     public static void drawCenter(Graphics2D g, int mx, int my, int sidebarW, int centerW) {
         g.setFont(OverlayTextureRenderer.FONT_SMALL);
         g.setColor(new Color(140, 148, 168));
-        String totalStr = "5";
+        String totalStr = "6";
         int tw = g.getFontMetrics().stringWidth(totalStr);
         g.drawString(totalStr, sidebarW + centerW - 22f - tw, 27.5f);
 
@@ -155,6 +155,20 @@ public final class ModMetadataEditor {
                 g.drawString(statusText, startX + (contentW - stw) / 2f, bannerY + 17f);
             }
         }
+
+        float panicY = 314f;
+        boolean hoverPanic = mx >= startX && mx <= startX + contentW && my >= panicY && my < panicY + 40f;
+        g.setColor(hoverPanic ? new Color(103, 38, 49) : new Color(67, 32, 41));
+        g.fill(new RoundRectangle2D.Float(startX, panicY, contentW, 40f, 8f, 8f));
+        g.setColor(hoverPanic ? new Color(240, 112, 128) : new Color(163, 78, 92));
+        g.setStroke(new BasicStroke(1f));
+        g.draw(new RoundRectangle2D.Float(startX + 0.5f, panicY + 0.5f, contentW - 1f, 39f, 8f, 8f));
+        g.setFont(OverlayTextureRenderer.FONT_MODULE_ACTIVE);
+        g.setColor(new Color(255, 239, 242));
+        g.drawString("PANIC", startX + 12f, panicY + 17f);
+        g.setFont(OverlayTextureRenderer.FONT_SMALL);
+        g.setColor(new Color(225, 180, 188));
+        g.drawString("Скрыть Movic до перезапуска игры", startX + 12f, panicY + 32f);
     }
 
     public static void drawRight(Graphics2D g, int rightColX, int rightW, int panelW, int panelH) {
@@ -224,6 +238,11 @@ public final class ModMetadataEditor {
         float saveBtnW = 54f;
         float boxW = contentW - saveBtnW - 6f;
         float boxH = 25f;
+
+        if (button == 0 && mx >= startX && mx <= startX + contentW && my >= 314f && my < 354f) {
+            PanicController.activate(MinecraftClient.getInstance());
+            return true;
+        }
 
         focusedField = -1;
         for (int i = 0; i < 3; i++) {

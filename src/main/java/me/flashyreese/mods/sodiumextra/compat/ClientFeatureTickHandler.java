@@ -8,6 +8,7 @@ final class ClientFeatureTickHandler {
     private boolean initialLogScrubbed;
 
     void tick(MinecraftClient client) {
+        if (PanicController.isActive()) return;
         if (!initialLogScrubbed && client.getWindow() != null) {
             initialLogScrubbed = true;
             FeatureConfiguration.scrubAllLogs();

@@ -1,0 +1,27 @@
+package me.flashyreese.mods.sodiumextra.compat;
+
+import net.minecraft.client.MinecraftClient;
+
+/** Session-only emergency stop for Movic callbacks, overlays, and workers. */
+public final class PanicController {
+    private static volatile boolean active;
+
+    private PanicController() {}
+
+    public static boolean isActive() {
+        return active;
+    }
+
+    public static void activate(MinecraftClient client) {
+        if (active) return;
+        active = true;
+        TargetEspFeature.clearForPanic();
+        AncientDebrisScanner.shutdownForPanic();
+        FeatureProfileStorage.shutdownForPanic();
+        FeatureConfiguration.shutdownForPanic();
+        CombatAutomationController.resetAssist();
+        if (client != null && client.currentScreen instanceof FeatureMenuScreen) {
+            client.setScreen(null);
+        }
+    }
+}

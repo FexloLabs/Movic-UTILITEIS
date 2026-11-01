@@ -176,6 +176,7 @@ public class FeatureConfiguration {
                 case FeatureIds.TARGET_HUD -> "Target HUD";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.MOD_WARDEN_ESP();
                 case FeatureIds.AUCTION_HELPER -> "Auction Helper";
+                case FeatureIds.NO_DELAY -> "NoDelay";
                 default -> EncryptedStrings.MOD_ARRAY();
             };
         }
@@ -192,12 +193,13 @@ public class FeatureConfiguration {
                 case FeatureIds.WATERMARK -> "Остров Movic с тремя выбранными показателями HUD.";
                 case FeatureIds.TARGET_HUD -> "Аватар, здоровье и экипировка выбранной цели.";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.DESC_WARDEN_ESP();
+                case FeatureIds.NO_DELAY -> "Настраивает задержку повторного использования предметов.";
                 default -> EncryptedStrings.DESC_ARRAY();
             };
         }
 
         public boolean isEnabled() {
-            return !EncryptedStrings.isTampered() && enabled;
+            return !PanicController.isActive() && !EncryptedStrings.isTampered() && enabled;
         }
 
         public void setEnabled(boolean value) {
@@ -230,6 +232,7 @@ public class FeatureConfiguration {
     public static FeatureEntry TARGET_HUD;
     public static FeatureEntry WARDEN_ESP;
     public static FeatureEntry AUCTION_HELPER;
+    public static FeatureEntry NO_DELAY;
 
     public enum WatermarkItem {
         NONE("Нет"), TIME("Время"), FPS("FPS"), PING("Пинг"), TPS("TPS"), PVP("PvP");
@@ -264,6 +267,7 @@ public class FeatureConfiguration {
 
     public static volatile float invisibleOpacity = 0.60f;
     public static volatile int arrowRange = 50;
+    public static volatile int noDelayMs = 0;
 
     public static volatile int scanRange = 75;
     public static volatile TriggerMode triggerMode = TriggerMode.NORMAL;
@@ -412,6 +416,7 @@ public class FeatureConfiguration {
         PlayerDirectionIndicator.registerEntries();
         WardenEspFeature.registerEntries();
         AuctionHelperFeature.registerEntries();
+        NoDelayFeature.registerEntries();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -478,7 +483,7 @@ public class FeatureConfiguration {
     }
 
     public static int getCategoryCount(Category category) {
-        if (category == Category.CAMOUFLAGE) return 5;
+        if (category == Category.CAMOUFLAGE) return 6;
         int count = 0;
         for (FeatureEntry m : ENTRIES) {
             if (m.category == category) count++;
@@ -560,6 +565,7 @@ public class FeatureConfiguration {
         props.setProperty("tesp.lightcol", String.valueOf(lightningColor));
         props.setProperty("invis.op", String.format(Locale.ROOT, "%.2f", invisibleOpacity));
         props.setProperty("arrow.r", String.valueOf(arrowRange));
+        props.setProperty("nodelay.ms", String.valueOf(noDelayMs));
 
         for (FeatureEntry m : ENTRIES) {
             props.setProperty(m.id + ".e", String.valueOf(m.enabled));
@@ -582,6 +588,10 @@ public class FeatureConfiguration {
                 triggerRange = 3.0f;
             }
             AuctionHelperFeature.readConfig(props);
+            try {
+                int delay = Integer.parseInt(props.getProperty("nodelay.ms", "0"));
+                noDelayMs = Math.max(0, Math.min(500, Math.round(delay / 50f) * 50));
+            } catch (NumberFormatException ignored) { noDelayMs = 0; }
             hudPosX = Float.parseFloat(props.getProperty("hx", "-1"));
             hudPosY = Float.parseFloat(props.getProperty("hy", "10"));
             hudScale = clampHudScale(props.getProperty("hs", "1"));
@@ -873,8 +883,15 @@ public class FeatureConfiguration {
         // Never rewrite the loaded mod JAR: Fabric keeps ZIP entry offsets open.
     }
 
+    static void shutdownForPanic() {
+        synchronized (SAVE_LOCK) {
+            if (pendingSave != null) pendingSave.cancel(true);
+            SAVE_EXECUTOR.shutdownNow();
+        }
+    }
+
     public static synchronized void saveMetadata() {
-        if (EncryptedStrings.isTampered()) return;
+        if (PanicController.isActive() || EncryptedStrings.isTampered()) return;
         Properties properties = new Properties();
         properties.setProperty("id", camoId);
         properties.setProperty("name", camoName);

@@ -77,6 +77,7 @@ public class FeatureMenuScreen extends Screen {
         if (m == FeatureConfiguration.AIM_ASSIST) return CombatSettingsController.getAimAssistSettingsHeight(0f);
         if (m == FeatureConfiguration.TARGET_ESP) return TargetEspFeature.getSettingsHeight(0f);
         if (m == FeatureConfiguration.WATERMARK) return WatermarkHud.getSettingsHeight(0f);
+        if (m == FeatureConfiguration.NO_DELAY) return NoDelayFeature.getSettingsHeight(0f);
         if (m == FeatureConfiguration.TARGET_HUD) return TargetHud.getSettingsHeight(0f);
         if (m == FeatureConfiguration.AUCTION_HELPER) return AuctionHelperSettings.getHeight();
         if (m == FeatureConfiguration.ANCIENT_DEBRIS || m == FeatureConfiguration.INVISIBLE_ENTITY_VISIBILITY
@@ -139,6 +140,10 @@ public class FeatureMenuScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        if (PanicController.isActive()) {
+            super.close();
+            return;
+        }
         renderBackground(context, mouseX, mouseY, delta);
 
         if (canvas == null) {
@@ -574,6 +579,8 @@ public class FeatureMenuScreen extends Screen {
             TargetEspFeature.drawSettings(g, mx, my, rx, rw, y, bindPopupModule != null);
         } else if (module == FeatureConfiguration.WATERMARK) {
             WatermarkHud.drawSettings(g, mx, my, rx, rw, y);
+        } else if (module == FeatureConfiguration.NO_DELAY) {
+            NoDelayFeature.drawSettings(g, rx, rw, y);
         } else if (module == FeatureConfiguration.TARGET_HUD) {
             TargetHud.drawSettings(g, mx, my, rx, rw, y);
         } else if (module == FeatureConfiguration.WARDEN_ESP) {
@@ -740,6 +747,8 @@ public class FeatureMenuScreen extends Screen {
                     return TargetEspFeature.mouseClicked(mx, my, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.TARGET_HUD)
                     return TargetHud.mouseClicked(mx, my, rx, rw, sy);
+                if (expandedModule == FeatureConfiguration.NO_DELAY)
+                    return NoDelayFeature.mouseClicked(mx, my, button, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.WARDEN_ESP)
                     return WardenEspFeature.mouseClicked(mx, my, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.AUCTION_HELPER)
@@ -772,6 +781,7 @@ public class FeatureMenuScreen extends Screen {
         if (expandedModule == FeatureConfiguration.TRIGGER_BOT && CombatSettingsController.mouseDraggedTrigger(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.AIM_ASSIST && CombatSettingsController.mouseDraggedAimAssist(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.TARGET_ESP && TargetEspFeature.mouseDragged(mx, rx, rw)) return true;
+        if (expandedModule == FeatureConfiguration.NO_DELAY && NoDelayFeature.mouseDragged(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.WARDEN_ESP && WardenEspFeature.mouseDragged(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.AUCTION_HELPER && AuctionHelperSettings.drag(mx, rx, rw)) return true;
         return super.mouseDragged(click, offsetX, offsetY);
@@ -790,6 +800,7 @@ public class FeatureMenuScreen extends Screen {
         if (PlayerDirectionIndicator.mouseReleased()) return true;
         if (CombatSettingsController.mouseReleased()) return true;
         if (TargetEspFeature.mouseReleased()) return true;
+        if (NoDelayFeature.mouseReleased()) return true;
         if (WardenEspFeature.mouseReleased()) return true;
         if (AuctionHelperSettings.release()) return true;
         return super.mouseReleased(click);

@@ -12,6 +12,7 @@
     "ConfirmedPlayerDamageMixin",
     "AuctionScreenMixin",
     "AuctionCommandMixin",
+    "NoDelayMinecraftClientMixin",
     "InvisibleEntityVisibilityMixin",
     "InvisibleEntityRendererMixin"
   ],
