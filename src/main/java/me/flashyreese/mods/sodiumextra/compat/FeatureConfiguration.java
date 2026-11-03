@@ -22,7 +22,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -39,12 +39,7 @@ public class FeatureConfiguration {
     private static final String MIXIN_FILE_MARKER = "sodium-compat.mixins.json";
     private static final long SAVE_DEBOUNCE_MS = 250L;
     private static final Object SAVE_LOCK = new Object();
-    private static final ScheduledExecutorService SAVE_EXECUTOR = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread thread = new Thread(r, "Sodium-Config-Writer");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY);
-        return thread;
-    });
+    private static final ScheduledThreadPoolExecutor SAVE_EXECUTOR = FeatureExecutors.scheduled("Sodium-Config-Writer");
     private static ScheduledFuture<?> pendingSave;
 
     public enum Category {
@@ -53,7 +48,8 @@ public class FeatureConfiguration {
         MISC,
         AUTO_PVE,
         HUD,
-        CAMOUFLAGE;
+        CAMOUFLAGE,
+        FRIENDS;
 
         public String getDisplayName() {
             return switch (this) {
@@ -63,6 +59,7 @@ public class FeatureConfiguration {
                 case AUTO_PVE -> EncryptedStrings.CAT_PVE();
                 case HUD -> EncryptedStrings.CAT_HUD();
                 case CAMOUFLAGE -> EncryptedStrings.CAT_CAMO();
+                case FRIENDS -> "Friends";
             };
         }
     }
@@ -177,6 +174,12 @@ public class FeatureConfiguration {
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.MOD_WARDEN_ESP();
                 case FeatureIds.AUCTION_HELPER -> "Auction Helper";
                 case FeatureIds.NO_DELAY -> "NoDelay";
+                case FeatureIds.PLAYER_ESP -> "Player ESP";
+                case FeatureIds.SAFE_WALK -> "SafeWalk";
+                case FeatureIds.NAME_TAGS -> "NameTags";
+                case FeatureIds.STORAGE_ESP -> "StorageESP";
+                case FeatureIds.AUTO_TOOL -> "AutoTool";
+                case FeatureIds.MIDDLE_CLICK_FRIEND -> "MiddleClickFriend";
                 default -> EncryptedStrings.MOD_ARRAY();
             };
         }
@@ -194,6 +197,12 @@ public class FeatureConfiguration {
                 case FeatureIds.TARGET_HUD -> "Аватар, здоровье и экипировка выбранной цели.";
                 case FeatureIds.WARDEN_ESP -> EncryptedStrings.DESC_WARDEN_ESP();
                 case FeatureIds.NO_DELAY -> "Настраивает задержку повторного использования предметов.";
+                case FeatureIds.PLAYER_ESP -> PlayerEspFeature.description();
+                case FeatureIds.SAFE_WALK -> "Автоматически приседает перед краем, сохраняя ручное управление.";
+                case FeatureIds.NAME_TAGS -> "Чёрные карточки с ником и HP, отрисованные собственным шрифтом.";
+                case FeatureIds.STORAGE_ESP -> "Подсветка сундуков, шалкеров и бочек с настройкой дистанции и цветов.";
+                case FeatureIds.AUTO_TOOL -> "Берёт инструмент через SWAP за 200 мс и возвращает на исходное место через секунду без использования.";
+                case FeatureIds.MIDDLE_CLICK_FRIEND -> "Средняя кнопка по игроку добавляет или удаляет друга. Список — во вкладке Friends.";
                 default -> EncryptedStrings.DESC_ARRAY();
             };
         }
@@ -233,6 +242,8 @@ public class FeatureConfiguration {
     public static FeatureEntry WARDEN_ESP;
     public static FeatureEntry AUCTION_HELPER;
     public static FeatureEntry NO_DELAY;
+    public static FeatureEntry PLAYER_ESP;
+    public static FeatureEntry SAFE_WALK, NAME_TAGS, STORAGE_ESP, AUTO_TOOL, MIDDLE_CLICK_FRIEND;
 
     public enum WatermarkItem {
         NONE("Нет"), TIME("Время"), FPS("FPS"), PING("Пинг"), TPS("TPS"), PVP("PvP");
@@ -270,6 +281,7 @@ public class FeatureConfiguration {
     public static volatile int noDelayMs = 0;
 
     public static volatile int scanRange = 75;
+    public static volatile int ancientMode = 0; // outline, tracers, both
     public static volatile TriggerMode triggerMode = TriggerMode.NORMAL;
     public static volatile float triggerRange = 3.0f;
     public static float hudPosX = -1f;
@@ -417,6 +429,8 @@ public class FeatureConfiguration {
         WardenEspFeature.registerEntries();
         AuctionHelperFeature.registerEntries();
         NoDelayFeature.registerEntries();
+        PlayerEspFeature.register();
+        UtilityFeatures.register();
 
         load();
         KNOWN_IDS.add(camoId);
@@ -483,6 +497,7 @@ public class FeatureConfiguration {
     }
 
     public static int getCategoryCount(Category category) {
+        if (category == Category.FRIENDS) return FriendsFeature.BOOK.list().size();
         if (category == Category.CAMOUFLAGE) return 6;
         int count = 0;
         for (FeatureEntry m : ENTRIES) {
@@ -493,7 +508,10 @@ public class FeatureConfiguration {
 
     static Properties buildConfigProperties() {
         Properties props = new Properties();
+        PlayerEspOptions.write(props);
+        UtilityFeatures.write(props);
         props.setProperty("r", String.valueOf(scanRange));
+        props.setProperty("ancient.mode", String.valueOf(ancientMode));
         props.setProperty("trigger.mode", triggerMode.name());
         props.setProperty("tr", String.format(Locale.ROOT, "%.2f", triggerRange));
         AuctionHelperFeature.writeConfig(props);
@@ -577,6 +595,10 @@ public class FeatureConfiguration {
     }
 
     static synchronized void applyConfigProperties(Properties props, boolean applyCamoFields) {
+        PlayerEspOptions.read(props);
+        UtilityFeatures.read(props);
+        try { ancientMode=Math.max(0,Math.min(2,Integer.parseInt(props.getProperty("ancient.mode","0")))); }
+        catch(NumberFormatException ignored) { ancientMode=0; }
         try {
             scanRange = Math.max(16, Math.min(150, Integer.parseInt(props.getProperty("r", "75"))));
             try { triggerMode = TriggerMode.valueOf(props.getProperty("trigger.mode", TriggerMode.NORMAL.name())); }
@@ -886,8 +908,12 @@ public class FeatureConfiguration {
     static void shutdownForPanic() {
         synchronized (SAVE_LOCK) {
             if (pendingSave != null) pendingSave.cancel(true);
-            SAVE_EXECUTOR.shutdownNow();
+            FeatureExecutors.stop(SAVE_EXECUTOR);
         }
+    }
+
+    static void awaitStopped() throws InterruptedException {
+        SAVE_EXECUTOR.awaitTermination(2, TimeUnit.SECONDS);
     }
 
     public static synchronized void saveMetadata() {

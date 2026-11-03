@@ -30,11 +30,13 @@ public final class VisualFeatureSettings {
     }
 
     public static void tick(MinecraftClient client) {
+        LavaVisibilityFeature.tick();
         AncientDebrisScanner.tick(client);
     }
 
     public static void renderWorld(WorldRenderContext context) {
         AncientDebrisScanner.render(context);
+        StorageEspFeature.render(context);
     }
 
     public static void updateAnimations(float dt) {
@@ -84,12 +86,27 @@ public final class VisualFeatureSettings {
         g.setColor(Color.WHITE);
         g.fill(new Ellipse2D.Float(rx + fillW - thumbR / 2f, sliderY + sliderH / 2f - thumbR / 2f, thumbR, thumbR));
 
-        return startY + 36f;
+        drawAncientMode(g, rx, rw, startY + 38f);
+        return startY + 72f;
+    }
+
+    private static void drawAncientMode(Graphics2D g,float x,float width,float y) {
+        g.setFont(OverlayTextureRenderer.FONT_SMALL_BOLD);
+        g.setColor(new Color(205,214,230)); g.drawString("Подсветка",x,y);
+        String label=switch(FeatureConfiguration.ancientMode) { case 1 -> "Трейсеры"; case 2 -> "Оба"; default -> "Обводка"; };
+        g.setColor(new Color(40,52,66));
+        g.fill(new RoundRectangle2D.Float(x+width-115,y-15,115,23,8,8));
+        g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
+        g.drawString(label,x+width-58-g.getFontMetrics().stringWidth(label)/2f,y);
     }
 
     public static boolean mouseClicked(double mx, double my, float rx, float rw, float startY) {
+        if(mx>=rx && mx<=rx+rw && my>=startY+23 && my<=startY+46) {
+            FeatureConfiguration.ancientMode=(FeatureConfiguration.ancientMode+1)%3;
+            FeatureConfiguration.save(); return true;
+        }
         float sliderY = startY + 10f;
-        if (mx >= rx - 6 && mx <= rx + rw + 6 && my >= sliderY - 8 && my <= sliderY + 16) {
+        if (mx >= rx - 6 && mx <= rx + rw + 6 && my >= sliderY - 8 && my <= startY + 22) {
             draggingRadiusSlider = true;
             updateRadiusFromMouse(mx, rx, rw);
             return true;

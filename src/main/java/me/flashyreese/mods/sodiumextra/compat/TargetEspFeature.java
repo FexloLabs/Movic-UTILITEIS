@@ -227,6 +227,7 @@ public final class TargetEspFeature {
     private static boolean dynamicLightRegistered = false;
 
     private static void initDynamicLighting() {
+        if (MovicInjectEntry.isInjected()) return;
         if (dynamicLightRegistered) return;
         dynamicLightRegistered = true;
         try {

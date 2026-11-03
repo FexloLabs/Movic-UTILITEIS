@@ -9,6 +9,9 @@ import java.awt.geom.RoundRectangle2D;
 /** Configurable client-side delay between uses of the held item. */
 public final class NoDelayFeature {
     private static boolean dragging;
+    private static java.lang.reflect.Field cooldownField;
+    private static int beforeTick = -1;
+    private static boolean modified, accessFailed;
 
     private NoDelayFeature() {}
 
@@ -20,7 +23,63 @@ public final class NoDelayFeature {
 
     public static int itemUseCooldownTicks(int vanillaTicks) {
         return FeatureConfiguration.NO_DELAY != null && FeatureConfiguration.NO_DELAY.isEnabled()
-                ? FeatureConfiguration.noDelayMs / 50 : vanillaTicks;
+                ? Math.max(0, Math.min(500, FeatureConfiguration.noDelayMs)) / 50 : vanillaTicks;
+    }
+
+    /** Late attach cannot install the MinecraftClient mixin; patch the same counter at tick boundaries. */
+    static void beginTick(net.minecraft.client.MinecraftClient client) {
+        beforeTick = -1;
+        if (!MovicInjectEntry.isInjected()) return;
+        if (FeatureConfiguration.NO_DELAY == null || !FeatureConfiguration.NO_DELAY.isEnabled()) {
+            release(client);
+            return;
+        }
+        if (accessFailed || client.player == null || client.world == null || client.currentScreen != null) return;
+        try {
+            if (cooldownField == null) {
+                String name = net.fabricmc.loader.api.FabricLoader.getInstance().getMappingResolver()
+                        .mapFieldName("intermediary", "net.minecraft.class_310", "field_1752", "I");
+                cooldownField = net.minecraft.client.MinecraftClient.class.getDeclaredField(name);
+                if (cooldownField.getType() != int.class) throw new NoSuchFieldException("itemUseCooldown must be int");
+                cooldownField.setAccessible(true);
+            }
+            int current = cooldownField.getInt(client);
+            int adjusted = Math.min(current, itemUseCooldownTicks(4));
+            if (adjusted != current) { cooldownField.setInt(client, adjusted); modified = true; }
+            beforeTick = adjusted;
+        } catch (ReflectiveOperationException failure) { fail(failure); }
+    }
+
+    static void endTick(net.minecraft.client.MinecraftClient client) {
+        int before = beforeTick;
+        beforeTick = -1;
+        if (before < 0 || cooldownField == null || !MovicInjectEntry.isInjected()
+                || FeatureConfiguration.NO_DELAY == null || !FeatureConfiguration.NO_DELAY.isEnabled()) return;
+        try {
+            int current = cooldownField.getInt(client);
+            int adjusted = afterItemUse(before, current, itemUseCooldownTicks(4));
+            if (adjusted != current) { cooldownField.setInt(client, adjusted); modified = true; }
+        } catch (IllegalAccessException failure) { fail(failure); }
+    }
+
+    static int afterItemUse(int before, int after, int desired) {
+        // A reset to four means doItemUse ran, except for the ordinary countdown 5 -> 4.
+        return after == 4 && before != 5 ? desired : after;
+    }
+
+    static void release(net.minecraft.client.MinecraftClient client) {
+        beforeTick = -1;
+        if (modified && cooldownField != null) {
+            try { if (cooldownField.getInt(client) > 4) cooldownField.setInt(client, 4); }
+            catch (IllegalAccessException failure) { fail(failure); }
+        }
+        modified = false;
+    }
+
+    private static void fail(Exception failure) {
+        if (!accessFailed) System.err.println("Movic NoDelay: " + failure);
+        accessFailed = true;
+        beforeTick = -1;
     }
 
     public static float getSettingsHeight(float y) { return y + 36f; }

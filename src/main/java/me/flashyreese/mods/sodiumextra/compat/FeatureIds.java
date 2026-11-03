@@ -18,6 +18,12 @@ final class FeatureIds {
     static final String WARDEN_ESP = "m11";
     static final String AUCTION_HELPER = "m12";
     static final String NO_DELAY = "m14";
+    static final String PLAYER_ESP = "m15";
+    static final String SAFE_WALK = "m16";
+    static final String NAME_TAGS = "m17";
+    static final String STORAGE_ESP = "m18";
+    static final String AUTO_TOOL = "m19";
+    static final String MIDDLE_CLICK_FRIEND = "m20";
 
     private FeatureIds() {}
 }

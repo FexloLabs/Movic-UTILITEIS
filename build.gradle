@@ -20,6 +20,14 @@ tasks.withType(JavaCompile).configureEach {
 }
 java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
 
+jar {
+    manifest {
+        attributes('Agent-Class': 'movic.agent.MovicIsolatedAgent',
+                   'Movic-Isolated-Unload': 'true',
+                   'Inject-Entry': 'me.flashyreese.mods.sodiumextra.compat.MovicInjectEntry')
+    }
+}
+
 remapJar.doLast {
     File outJar = remapJar.archiveFile.get().asFile
     File overlayZip = file("sdl-overlay.zip")

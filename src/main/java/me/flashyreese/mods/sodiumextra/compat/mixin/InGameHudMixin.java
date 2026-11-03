@@ -6,6 +6,7 @@ import me.flashyreese.mods.sodiumextra.compat.WatermarkHud;
 import me.flashyreese.mods.sodiumextra.compat.TargetHud;
 import me.flashyreese.mods.sodiumextra.compat.WardenEspFeature;
 import me.flashyreese.mods.sodiumextra.compat.PanicController;
+import me.flashyreese.mods.sodiumextra.compat.NameTagsFeature;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
@@ -24,5 +25,6 @@ public class InGameHudMixin {
         TargetHud.render(context);
         PlayerDirectionIndicator.render(context, tickCounter);
         WardenEspFeature.render(context, net.minecraft.client.MinecraftClient.getInstance());
+        NameTagsFeature.render(context);
     }
 }

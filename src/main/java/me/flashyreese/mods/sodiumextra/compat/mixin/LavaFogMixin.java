@@ -16,7 +16,8 @@ public class LavaFogMixin {
     @Inject(method = "applyStartEndModifier", at = @At("TAIL"))
     private void sodium$adjustFluidFogDistance(FogData data, Camera camera, ClientWorld world, float viewDistance,
                                                RenderTickCounter tickCounter, CallbackInfo ci) {
-        if (FeatureConfiguration.HIDE_LAVA != null && !FeatureConfiguration.HIDE_LAVA.isEnabled()) {
+        if (me.flashyreese.mods.sodiumextra.compat.PanicController.isActive()
+                || FeatureConfiguration.HIDE_LAVA == null || !FeatureConfiguration.HIDE_LAVA.isEnabled()) {
             return;
         }
         data.environmentalStart = viewDistance;

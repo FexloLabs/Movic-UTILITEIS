@@ -143,7 +143,7 @@ public final class CombatAutomationController {
         }
 
         LivingEntity target = currentAimTarget;
-        if (target == null || !target.isAlive() || target.isDead() || target.getHealth() <= 0.0f) {
+        if (target == null || !target.isAlive() || target.isDead() || target.getHealth() <= 0.0f || FriendsFeature.isFriend(target)) {
             lastFrameNanos = 0L;
             resetAssist();
             return;
@@ -278,6 +278,7 @@ public final class CombatAutomationController {
         for (Entity entity : client.world.getEntities()) {
             if (!(entity instanceof LivingEntity living)) continue;
             if (living == player || living instanceof ArmorStandEntity) continue;
+            if (FriendsFeature.isFriend(living)) continue;
             if (!living.isAlive() || living.isDead() || living.getHealth() <= 0.0f) continue;
             if (living instanceof PlayerEntity p && (p.isCreative() || p.isSpectator())) continue;
 
@@ -554,6 +555,7 @@ public final class CombatAutomationController {
     // === TRIGGERBOT МЕТОДЫ ===
     // =========================================================================
     private static boolean isValidTriggerTarget(LivingEntity living) {
+        if (FriendsFeature.isFriend(living)) return false;
         if (living instanceof ArmorStandEntity || !living.isAlive() || living.isDead() || living.getHealth() <= 0f) return false;
         if (living instanceof PlayerEntity p && (p.isCreative() || p.isSpectator())) return false;
         return living instanceof PlayerEntity;

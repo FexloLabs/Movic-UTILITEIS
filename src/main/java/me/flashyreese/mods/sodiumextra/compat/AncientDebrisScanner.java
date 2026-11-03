@@ -27,8 +27,7 @@ import net.minecraft.world.chunk.WorldChunk;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AncientDebrisScanner {
@@ -39,12 +38,7 @@ public final class AncientDebrisScanner {
     private static final long[] BFS_QUEUE = new long[MAX_BFS_NODES];
     private static final LongOpenHashSet VISITED = new LongOpenHashSet(16384);
 
-    private static final ExecutorService WORKER_POOL = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Sodium-Chunk-Worker-0");
-        t.setDaemon(true);
-        t.setPriority(Thread.MIN_PRIORITY);
-        return t;
-    });
+    private static final ThreadPoolExecutor WORKER_POOL = FeatureExecutors.worker("Sodium-Chunk-Worker-0");
     private static final AtomicBoolean WORKER_BUSY = new AtomicBoolean(false);
     private static final Reference2ByteOpenHashMap<BlockState> OCCLUSION_CACHE = new Reference2ByteOpenHashMap<>();
 
@@ -67,7 +61,11 @@ public final class AncientDebrisScanner {
 
     public static void shutdownForPanic() {
         clearTargets();
-        WORKER_POOL.shutdownNow();
+        FeatureExecutors.stop(WORKER_POOL);
+    }
+
+    static void awaitStopped() throws InterruptedException {
+        WORKER_POOL.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     public static void requestImmediateRescan() {
@@ -145,31 +143,28 @@ public final class AncientDebrisScanner {
         Vec3d cam = camera.getCameraPos();
         MatrixStack.Entry entry = context.matrices().peek();
         VertexConsumerProvider consumers = context.consumers();
-        RenderLayer fill = fillLayer();
-        VertexConsumer fillVertices = consumers.getBuffer(fill);
-
-        double maxDist = FeatureConfiguration.scanRange;
-        double maxDistSq = maxDist * maxDist;
-
-        for (BlockPos pos : targets) {
-            if (pos.getSquaredDistance(cam.x, cam.y, cam.z) > maxDistSq) continue;
-            drawFill(fillVertices, entry,
-                    (float) (pos.getX() - cam.x), (float) (pos.getY() - cam.y), (float) (pos.getZ() - cam.z));
+        double maxDist=FeatureConfiguration.scanRange;
+        double maxDistSq=maxDist*maxDist;
+        int mode=FeatureConfiguration.ancientMode;
+        if(mode!=1) {
+            RenderLayer fill=fillLayer();
+            VertexConsumer fillVertices=consumers.getBuffer(fill);
+            for(BlockPos pos:targets) {
+                if(pos.getSquaredDistance(cam.x,cam.y,cam.z)>maxDistSq) continue;
+                drawFill(fillVertices,entry,(float)(pos.getX()-cam.x),(float)(pos.getY()-cam.y),(float)(pos.getZ()-cam.z));
+            }
+            if(consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(fill);
         }
-        if (consumers instanceof VertexConsumerProvider.Immediate imm) {
-            imm.draw(fill);
+        RenderLayer outline=outlineLayer();
+        VertexConsumer lines=consumers.getBuffer(outline);
+        org.joml.Vector3f start=new org.joml.Vector3f(0,0,-0.35f).rotate(camera.getRotation());
+        for(BlockPos pos:targets) {
+            if(pos.getSquaredDistance(cam.x,cam.y,cam.z)>maxDistSq) continue;
+            float x=(float)(pos.getX()-cam.x),y=(float)(pos.getY()-cam.y),z=(float)(pos.getZ()-cam.z);
+            if(mode!=1) drawOutline(lines,entry,x,y,z);
+            if(mode!=0) line(lines,entry,start.x,start.y,start.z,x+0.5f,y+0.5f,z+0.5f,OUTLINE_BOTTOM,OUTLINE_TOP);
         }
-
-        RenderLayer outline = outlineLayer();
-        VertexConsumer outlineVertices = consumers.getBuffer(outline);
-        for (BlockPos pos : targets) {
-            if (pos.getSquaredDistance(cam.x, cam.y, cam.z) > maxDistSq) continue;
-            drawOutline(outlineVertices, entry,
-                    (float) (pos.getX() - cam.x), (float) (pos.getY() - cam.y), (float) (pos.getZ() - cam.z));
-        }
-        if (consumers instanceof VertexConsumerProvider.Immediate imm) {
-            imm.draw(outline);
-        }
+        if(consumers instanceof VertexConsumerProvider.Immediate imm) imm.draw(outline);
     }
 
     private static void drawFill(VertexConsumer vc, MatrixStack.Entry entry, float x, float y, float z) {

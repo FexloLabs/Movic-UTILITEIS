@@ -339,7 +339,8 @@ public final class WatermarkHud {
 
     private static int pvpSecondsRemaining(MinecraftClient client) {
         if (client.player == null || !client.player.isAlive()) return 0;
-        Map<UUID, ClientBossBar> bars = ((BossBarHudAccessor) client.inGameHud.getBossBarHud()).movic$getBossBars();
+        if (!((Object) client.inGameHud.getBossBarHud() instanceof BossBarHudAccessor accessor)) return 0;
+        Map<UUID, ClientBossBar> bars = accessor.movic$getBossBars();
         for (ClientBossBar bar : bars.values()) {
             String title = bar.getName().getString();
             if (!PVP_BOSS_BAR.matcher(title).find()) continue;

@@ -1,7 +1,6 @@
 package me.flashyreese.mods.sodiumextra.compat;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.Camera;
@@ -42,20 +41,22 @@ public final class PlayerDirectionIndicator {
 
         arrowAtlas = new OverlayTextureRenderer("arrow_atlas", SPRITE_LOGICAL * 3, SPRITE_LOGICAL);
         Graphics2D g = arrowAtlas.begin();
-
-        // 0: Red / Danger (<= 15m)
-        renderArrowSprite(g, 0 * SPRITE_LOGICAL, SPRITE_LOGICAL,
-                new Color(255, 56, 76), new Color(255, 180, 190));
-
-        // 1: Amber / Warning (15m - 35m)
-        renderArrowSprite(g, 1 * SPRITE_LOGICAL, SPRITE_LOGICAL,
-                new Color(255, 160, 20), new Color(255, 230, 140));
-
-        // 2: Cyan / Far (> 35m)
-        renderArrowSprite(g, 2 * SPRITE_LOGICAL, SPRITE_LOGICAL,
-                new Color(0, 215, 255), new Color(185, 245, 255));
-
+        paintAtlas(g);
         arrowAtlas.upload();
+    }
+
+    static void paintAtlas(Graphics2D g) {
+        // Nearby players use a brighter silver gradient; distant players use graphite.
+        renderArrowSprite(g, 0 * SPRITE_LOGICAL, SPRITE_LOGICAL,
+                new Color(180, 180, 180), new Color(245, 245, 245));
+
+        // Medium distance (15m - 35m).
+        renderArrowSprite(g, 1 * SPRITE_LOGICAL, SPRITE_LOGICAL,
+                new Color(144, 144, 144), new Color(222, 222, 222));
+
+        // Far (> 35m).
+        renderArrowSprite(g, 2 * SPRITE_LOGICAL, SPRITE_LOGICAL,
+                new Color(112, 112, 112), new Color(200, 200, 200));
     }
 
     private static void renderArrowSprite(Graphics2D g, int offsetX, int size, Color primary, Color highlight) {
@@ -79,7 +80,7 @@ public final class PlayerDirectionIndicator {
         g.setStroke(new BasicStroke(3.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.draw(fullPath);
 
-        // 2. Neon halo glow
+        // 2. Soft grayscale halo.
         Color glowColor = new Color(primary.getRed(), primary.getGreen(), primary.getBlue(), 125);
         g.setColor(glowColor);
         g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -147,7 +148,6 @@ public final class PlayerDirectionIndicator {
         float circleRadius = 72.0f;
 
         double maxRange = FeatureConfiguration.arrowRange;
-        TextRenderer textRenderer = client.textRenderer;
 
         int count = 0;
 
@@ -207,18 +207,7 @@ public final class PlayerDirectionIndicator {
             float arrowX = cx + (float) (Math.sin(rad) * circleRadius);
             float arrowY = cy - (float) (Math.cos(rad) * circleRadius);
 
-            int spriteIdx;
-            int badgeColor;
-            if (dist <= 15.0) {
-                spriteIdx = 0; // Красный
-                badgeColor = 0xFFFF384C;
-            } else if (dist <= 35.0) {
-                spriteIdx = 1; // Оранжево-желтый
-                badgeColor = 0xFFFF9F0A;
-            } else {
-                spriteIdx = 2; // Голубой
-                badgeColor = 0xFF00D2FF;
-            }
+            int spriteIdx = dist <= 15.0 ? 0 : dist <= 35.0 ? 1 : 2;
 
             float u1 = spriteIdx / 3.0f;
             float u2 = (spriteIdx + 1) / 3.0f;
@@ -233,51 +222,7 @@ public final class PlayerDirectionIndicator {
 
             matrices.popMatrix();
 
-            // Отображение глассморфного бейджа с дистанцией (например "18m")
-            String distStr = (int) Math.round(dist) + "m";
-            int textW = textRenderer.getWidth(distStr);
-
-            float badgeOffset = circleRadius + 16.0f;
-            float badgeCenterX = cx + (float) (Math.sin(rad) * badgeOffset);
-            float badgeCenterY = cy - (float) (Math.cos(rad) * badgeOffset);
-
-            int pillW = textW + 13;
-            int pillH = 12;
-            int pillX = Math.round(badgeCenterX - pillW / 2.0f);
-            int pillY = Math.round(badgeCenterY - pillH / 2.0f);
-
-            drawModernBadge(context, textRenderer, pillX, pillY, pillW, pillH, distStr, badgeColor);
         }
-    }
-
-    private static void drawModernBadge(DrawContext context, TextRenderer textRenderer,
-                                        int px, int py, int pw, int ph, String text, int accentColor) {
-        // Тень бейджа
-        context.fill(px, py + 1, px + pw, py + ph + 1, 0x55000000);
-
-        // Полупрозрачный фон со скругленными углами
-        int bgColor = 0xD00B0E17;
-        context.fill(px + 1, py, px + pw - 1, py + ph, bgColor);
-        context.fill(px, py + 1, px + 1, py + ph - 1, bgColor);
-        context.fill(px + pw - 1, py + 1, px + pw, py + ph - 1, bgColor);
-
-        // Тонкая акцентная обводка
-        int borderColor = (accentColor & 0x00FFFFFF) | 0x66000000;
-        context.fill(px + 1, py, px + pw - 1, py + 1, borderColor);
-        context.fill(px + 1, py + ph - 1, px + pw - 1, py + ph, borderColor);
-        context.fill(px, py + 1, px + 1, py + ph - 1, borderColor);
-        context.fill(px + pw - 1, py + 1, px + pw, py + ph - 1, borderColor);
-
-        // Акцентная точка слева от текста
-        int dotX = px + 4;
-        int dotY = py + (ph - 3) / 2;
-        context.fill(dotX + 1, dotY, dotX + 2, dotY + 3, accentColor);
-        context.fill(dotX, dotY + 1, dotX + 3, dotY + 2, accentColor);
-
-        // Четкий текст дистанции
-        int textX = dotX + 5;
-        int textY = py + (ph - 8) / 2;
-        context.drawText(textRenderer, text, textX, textY, 0xFFF0F4FF, false);
     }
 
     public static void updateAnimations(float dt) {

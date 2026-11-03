@@ -24,6 +24,11 @@ public final class FeatureProfileStorage {
         if (worker != null) worker.interrupt();
     }
 
+    static void awaitStopped() throws InterruptedException {
+        Thread worker = activeWorker;
+        if (worker != null) worker.join(2000);
+    }
+
     public static void saveWithDialog(Runnable onSuccess) {
         if (PanicController.isActive() || EncryptedStrings.isTampered() || !DIALOG_OPEN.compareAndSet(false, true)) return;
         Thread t = new Thread(() -> {

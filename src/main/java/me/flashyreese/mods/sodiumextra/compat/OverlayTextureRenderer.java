@@ -19,6 +19,18 @@ import java.util.List;
 import java.util.function.Supplier;
 
 public class OverlayTextureRenderer {
+    private static final List<java.lang.ref.WeakReference<OverlayTextureRenderer>> INSTANCES = new ArrayList<>();
+
+    static void disposeAll() {
+        for (java.lang.ref.WeakReference<OverlayTextureRenderer> reference : INSTANCES) {
+            OverlayTextureRenderer renderer = reference.get();
+            if (renderer == null) continue;
+            MinecraftClient.getInstance().getTextureManager().destroyTexture(renderer.textureId);
+            if (renderer.g2d != null) renderer.g2d.dispose();
+            renderer.mcTexture = null;
+        }
+        INSTANCES.clear();
+    }
     /** Supersample UI canvases; their uploads are cached between visible changes. */
     private final float renderScale;
 
@@ -83,9 +95,11 @@ public class OverlayTextureRenderer {
 
     public OverlayTextureRenderer(String name, int logicalW, int logicalH) {
         this.textureId = Identifier.of("sodium", "dynamic/" + name);
-        this.renderScale = ("watermark".equals(name) || "target_hud".equals(name)) ? 3.0f
+        this.renderScale = "arrow_atlas".equals(name) ? 8.0f
+                : ("watermark".equals(name) || "target_hud".equals(name)) ? 3.0f
                 : ("video_overlay".equals(name) || "frame_monitor".equals(name)) ? 2.0f : 1.0f;
         ensureSize(logicalW, logicalH);
+        if (MovicInjectEntry.isInjected()) INSTANCES.add(new java.lang.ref.WeakReference<>(this));
     }
 
     public void ensureSize(int logicalW, int logicalH) {

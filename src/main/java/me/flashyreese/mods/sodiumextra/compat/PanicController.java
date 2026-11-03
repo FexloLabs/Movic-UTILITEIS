@@ -15,6 +15,9 @@ public final class PanicController {
     public static void activate(MinecraftClient client) {
         if (active) return;
         active = true;
+        UtilityFeatures.stop(client);
+        NoDelayFeature.release(client);
+        LavaVisibilityFeature.detach();
         TargetEspFeature.clearForPanic();
         AncientDebrisScanner.shutdownForPanic();
         FeatureProfileStorage.shutdownForPanic();
@@ -23,5 +26,6 @@ public final class PanicController {
         if (client != null && client.currentScreen instanceof FeatureMenuScreen) {
             client.setScreen(null);
         }
+        PlayerEspFeature.detach();
     }
 }
