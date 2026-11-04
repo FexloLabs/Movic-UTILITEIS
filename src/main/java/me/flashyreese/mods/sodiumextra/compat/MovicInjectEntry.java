@@ -65,7 +65,12 @@ public final class MovicInjectEntry {
         }
         ClientEventRegistrar.register();
         initialized = true;
+        SafeModeFeature.start(MinecraftClient.getInstance());
     }
+
+    public static void startLink() throws Exception { onClient(()->SafeModeFeature.start(MinecraftClient.getInstance())); }
+    public static void stopLink() throws Exception { onClient(()->SafeModeFeature.stop(false)); }
+    public static void linkInfo() throws Exception { onClient(()->SafeModeFeature.info(MinecraftClient.getInstance())); }
 
     public static void stop() throws Exception {
         onClient(() -> {
@@ -88,6 +93,7 @@ public final class MovicInjectEntry {
             for (Identifier id : loadedTextures) MinecraftClient.getInstance().getTextureManager().destroyTexture(id);
             loadedTextures.clear();
         });
+        SafeModeFeature.awaitStopped();
         AncientDebrisScanner.awaitStopped();
         FeatureConfiguration.awaitStopped();
         FeatureProfileStorage.awaitStopped();

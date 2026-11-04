@@ -10,5 +10,5 @@ out/
 run/
 cosmetics/
 *.jar
-!Movic.jar
+!MovicFor5.jar
 !gradle/wrapper/gradle-wrapper.jar

@@ -1,0 +1,21 @@
+allprojects {
+ afterEvaluate {
+  def probe=sourceSets.create('safeModeProbe')
+  probe.java.srcDir(file('tools/safemode-probe/src'))
+  probe.resources.srcDir(file('tools/safemode-probe/resources'))
+  probe.compileClasspath += sourceSets.main.compileClasspath
+  def packed=tasks.register('safeModeProbeJar', Jar) {
+   dependsOn tasks.named(probe.classesTaskName)
+   from probe.output
+   archiveFileName.set('pair-probe-named.jar')
+   destinationDirectory.set(layout.buildDirectory.dir('safemode-probe'))
+  }
+  def remapType=tasks.named('remapJar').get().getClass().getSuperclass()
+  tasks.register('remapSafeModeProbe',remapType) {
+   dependsOn packed
+   inputFile.set(packed.flatMap { it.archiveFile })
+   archiveFileName.set('pair-probe.jar')
+   destinationDirectory.set(layout.buildDirectory.dir('safemode-probe'))
+  }
+ }
+}

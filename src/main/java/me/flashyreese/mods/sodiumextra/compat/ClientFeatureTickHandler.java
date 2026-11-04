@@ -19,6 +19,7 @@ final class ClientFeatureTickHandler {
         }
 
         inputController.handle(client);
+        SafeModeFeature.tick(client);
         NoDelayFeature.beginTick(client);
         UtilityFeatures.tick(client);
         WatermarkHud.tickPvp(client);

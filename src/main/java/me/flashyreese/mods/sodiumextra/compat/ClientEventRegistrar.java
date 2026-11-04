@@ -14,6 +14,7 @@ final class ClientEventRegistrar {
 
     static void register() {
         ClientFeatureTickHandler tickPipeline = new ClientFeatureTickHandler();
+        SafeModeFeature.register();
         listen(WorldRenderEvents.END_EXTRACTION, WorldRenderEvents.EndExtraction.class, context -> {
             PlayerEspFeature.extract(context);
             NameTagsFeature.extract(context);
@@ -39,7 +40,7 @@ final class ClientEventRegistrar {
         }, null);
     }
 
-    private static <T> void listen(Event<T> event, Class<T> type, T listener, Object fallback) {
+    static <T> void listen(Event<T> event, Class<T> type, T listener, Object fallback) {
         if (MovicInjectEntry.isInjected()) MovicIsolatedAgent.register(event, type, listener, fallback);
         else event.register(listener);
     }

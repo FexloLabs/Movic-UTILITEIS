@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "movic_pair_bridge",
+  "version": "1",
+  "name": "Movic Session Bridge",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "movic.pair.PairBridge"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.21.11",
+    "fabric-api": "*"
+  }
+}

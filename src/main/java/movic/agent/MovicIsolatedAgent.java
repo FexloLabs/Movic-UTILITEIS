@@ -20,11 +20,35 @@ public final class MovicIsolatedAgent {
     private MovicIsolatedAgent() {}
 
     public static synchronized void agentmain(String args, Instrumentation instrumentation) throws Exception {
-        String command = args == null || args.isBlank() ? "start" : args.toLowerCase(java.util.Locale.ROOT);
+        String[] linkArgs=args==null?new String[0]:args.split("\\|",-1);
+        String command=args==null || args.isBlank()?"start":linkArgs[0].toLowerCase(java.util.Locale.ROOT);
         Path jar = Path.of(MovicIsolatedAgent.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         String marker = "injector.loaded." + jar.getFileName();
         String status = "injector.released." + jar.getFileName();
         switch (command) {
+            case "link", "link-shared", "link-stop", "link-info" -> {
+                if(command.equals("link-shared")) {
+                    if(linkArgs.length!=7)throw new IllegalArgumentException("Invalid shared link configuration");
+                    System.setProperty("link.mode","shared");System.setProperty("link.relayPort",linkArgs[5]);System.setProperty("link.server",linkArgs[6]);
+                    String owner=linkArgs[4];linkArgs=new String[]{"link",linkArgs[1],linkArgs[2],linkArgs[3],"",owner};command="link";
+                }else if(command.equals("link"))System.setProperty("link.mode","independent");
+                if(command.equals("link")) {
+                    if((linkArgs.length!=5 && linkArgs.length!=6) || !(linkArgs[1].equals("host")||linkArgs[1].equals("follower")))
+                        throw new IllegalArgumentException("Expected link|host/follower|port|token|ownedPid@startTime");
+                    int port=Integer.parseInt(linkArgs[2]);
+                    if(port<1 || port>65535 || !linkArgs[3].matches("[a-f0-9]{16,128}"))throw new IllegalArgumentException("Invalid link configuration");
+                    System.setProperty("link.role",linkArgs[1]);System.setProperty("link.port",linkArgs[2]);
+                    System.setProperty("link.token",linkArgs[3]);System.setProperty("link.children",linkArgs[4]);
+                    if(linkArgs.length==6) {
+                        if(!linkArgs[5].matches("[0-9]+@[0-9]+"))throw new IllegalArgumentException("Invalid host identity");
+                        String[] owner=linkArgs[5].split("@");
+                        System.setProperty("link.hostPid",owner[0]);System.setProperty("link.hostStarted",owner[1]);
+                    }
+                }
+                Class<?> entry=session==null?findInstalledEntry(instrumentation):session.entry;
+                if(entry==null) { startSession(jar,instrumentation);entry=session.entry;System.setProperty(marker,"loaded"); }
+                invoke(entry,command.equals("link")?"startLink":command.equals("link-stop")?"stopLink":"linkInfo");
+            }
             case "start" -> {
                 if (session == null) startSession(jar, instrumentation);
                 else if (session.stopped) throw new IllegalStateException("Use purge before loading Movic again");
@@ -113,6 +137,11 @@ public final class MovicIsolatedAgent {
             session = null;
             throwFailure(failure);
         }
+    }
+
+    private static Class<?> findInstalledEntry(Instrumentation instrumentation) {
+        for(Class<?> type:instrumentation.getAllLoadedClasses())if(type.getName().equals(ENTRY) && !(type.getClassLoader() instanceof IsolatedModLoader))return type;
+        return null;
     }
 
     private static void rejectSharedEntry(Instrumentation instrumentation) {

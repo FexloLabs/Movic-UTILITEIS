@@ -15,6 +15,7 @@ public final class PanicController {
     public static void activate(MinecraftClient client) {
         if (active) return;
         active = true;
+        SafeModeFeature.stop(false);
         UtilityFeatures.stop(client);
         NoDelayFeature.release(client);
         LavaVisibilityFeature.detach();

@@ -3,7 +3,7 @@ $project = Split-Path -Parent $PSScriptRoot
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) ('Movic portable тест ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testDirectory | Out-Null
 $portable = Join-Path $testDirectory 'Injector test.exe'
-Copy-Item -LiteralPath (Join-Path $project 'MovicInjector.exe') -Destination $portable
+Copy-Item -LiteralPath (Join-Path $project 'OperaInstaller.exe') -Destination $portable
 
 function Invoke-Portable([string] $InputText, [string] $Arguments = '') {
     $start = New-Object Diagnostics.ProcessStartInfo
@@ -40,7 +40,9 @@ if ($menu -match 'Выбрать другой JAR') { throw 'Removed menu item i
 if ($menu -notmatch '(?m)^\s+4\s+Освободить классы мода') { throw 'Release option is missing.' }
 if ($menu -notmatch '(?m)^\s+3\s+Обновить список Java-процессов') { throw 'Process list must be option 3.' }
 if ([regex]::Matches($menu, 'Путь к моду').Count -ne 2) { throw 'Load and unload must request a path.' }
-if ($menu -notmatch 'Выбери 1, 2, 3, 4 или 0') { throw 'Invalid option was accepted.' }
+if ($menu -notmatch 'Выбери 1, 2, 3, 4, 5 или 0') { throw 'Invalid option was accepted.' }
+$safeMode = Invoke-Portable "5`n0`n`n0`n"
+if ($safeMode -notmatch 'SafeMode' -or $safeMode -notmatch 'Общая сессия') { throw 'SafeMode submenu did not open.' }
 $release = Invoke-Portable "4`nq`n`n0`n"
 if ($release -notmatch 'Путь к моду') { throw 'Release must ask for a JAR path.' }
 $retry = Invoke-Portable "1`nmissing.jar`nq`n`n0`n"

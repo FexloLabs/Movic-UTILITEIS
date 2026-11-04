@@ -95,7 +95,7 @@
 .\gradlew.bat build --no-daemon
 ```
 
-Готовый мод: `build/libs/Movic.jar`. Последняя собранная версия также лежит в корне репозитория как `Movic.jar`. Поместите его в папку `mods` экземпляра Minecraft 1.21.11 с Fabric.
+Готовый мод: `build/libs/Movic.jar`. Последняя собранная версия также лежит в корне репозитория как `MovicFor5.jar`. Поместите его в папку `mods` экземпляра Minecraft 1.21.11 с Fabric.
 
 ## Загрузка через ModInjector
 
@@ -106,7 +106,7 @@ Fabric и установленный Fabric API. Для этого режима 
 
 Код присланного инжектора сохранён в `tools/ModInjector.java`. Из корня проекта:
 
-Для меню в терминале откройте **`MovicInjector.exe`** двойным щелчком.
+Для меню в терминале откройте **`OperaInstaller.exe`** двойным щелчком.
 Это один переносимый файл для **Windows 10/11 x64**, включающий Java 21 и
 инжектор: установка Java, исходники и доступ в интернет для запуска не нужны.
 Его можно скопировать на другой компьютер отдельно от проекта. При первом
@@ -140,8 +140,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-Injector.ps1
 Прежний запуск с аргументами работает:
 
 ```powershell
-java --add-modules jdk.attach tools/ModInjector.java "C:\Users\bovsu\OneDrive\Desktop\Movic-UTILITEIS-main\Movic.jar"
-java --add-modules jdk.attach tools/ModInjector.java unload "C:\Users\bovsu\OneDrive\Desktop\Movic-UTILITEIS-main\Movic.jar"
+java --add-modules jdk.attach tools/ModInjector.java "C:\Users\bovsu\OneDrive\Desktop\Movic-UTILITEIS-main\MovicFor5.jar"
+java --add-modules jdk.attach tools/ModInjector.java unload "C:\Users\bovsu\OneDrive\Desktop\Movic-UTILITEIS-main\MovicFor5.jar"
 ```
 
 В инжекторе выберите процесс Minecraft. Меню открывается клавишей `O`.
@@ -202,3 +202,7 @@ NoLava подключает обработчики поверхности лав
 ### Очистка пунктом 4
 
 После выгрузки очищаются только записи Movic/агента в latest.log и завершённых архивах logs/*.log.gz, без резервных копий. Архивы с ошибками, блокировкой или превышением лимита пропускаются с отчётом. Остальные строки сохраняются. Из %LOCALAPPDATA%/MovicInjector удаляются неиспользуемые каталоги версий; активные процессы защищены. Текущий кэш новой переносимой версии удаляется после закрытия инжектора, если его не использует другой процесс. Исходники, сборки проекта и пользовательские конфигурации эта функция не удаляет. В JVM остаются служебный мост агента и свойства состояния injector.released.*, даже когда загрузчик функций уже собран.
+
+### SafeMode: два связанных клиента
+
+Пункт **5 → SafeMode → 1** запускает два окна Fabric 1.21.11 с ником основного клиента и отдельными gameDir. Оба окна одновременно находятся в мире через одно соединение с сервером; управляет первое, после его закрытия управление получает второе. Полный Movic находится только в первом окне; во втором — минимальный Fabric Session Bridge без Java-агента. **5 → 4** переключает управление. Закрытие инжектора завершает окно Movic и передаёт управление резервному; отдельный фоновый процесс сохраняет соединение. Поддерживаются серверы без шифрования (offline-mode); online-mode с авторизацией пока не поддерживается. Пункт 2 повторно связывает готовые игры с новым Session Bridge по PID, пункт 3 сохраняет независимые сессии с разными никами. Подробности запуска, API и проверок: [docs/SafeMode.md](docs/SafeMode.md).

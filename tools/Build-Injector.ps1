@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime packaging failed.' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = Join-Path $build 'payload.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
-$output = Join-Path $project 'MovicInjector.exe'
+$output = Join-Path $project 'OperaInstaller.exe'
 & $compiler /nologo /target:exe /platform:x64 /optimize+ /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$archive,payload.zip" "/out:$output" (Join-Path $PSScriptRoot 'PortableLauncher.cs')
 if ($LASTEXITCODE -ne 0) { throw 'EXE compilation failed.' }
 Get-Item -LiteralPath $output | Select-Object FullName, Length

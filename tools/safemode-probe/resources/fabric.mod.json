@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "pair_probe",
+  "version": "1",
+  "name": "Pair integration probe",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "movic.test.PairProbe"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "1.21.11",
+    "fabric-api": "*"
+  }
+}

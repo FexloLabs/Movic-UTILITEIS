@@ -24,6 +24,7 @@ jar {
     manifest {
         attributes('Agent-Class': 'movic.agent.MovicIsolatedAgent',
                    'Movic-Isolated-Unload': 'true',
+                   'Movic-SafeMode': 'true',
                    'Inject-Entry': 'me.flashyreese.mods.sodiumextra.compat.MovicInjectEntry')
     }
 }
@@ -70,4 +71,27 @@ remapJar.doLast {
             }
         }
     }
+}
+
+// A separate, agent-free Fabric component for the backup window.
+def pairBridge = sourceSets.create('pairBridge')
+pairBridge.java.srcDir('tools/pair-bridge/src')
+pairBridge.resources.srcDir('tools/pair-bridge/resources')
+pairBridge.compileClasspath += sourceSets.main.compileClasspath
+def pairBridgeJar = tasks.register('pairBridgeJar', Jar) {
+    dependsOn tasks.named(pairBridge.classesTaskName)
+    from pairBridge.output
+    archiveFileName.set('pair-bridge-named.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('pair-bridge'))
+}
+def pairRemapType = tasks.named('remapJar').get().getClass().getSuperclass()
+def remapPairBridge = tasks.register('remapPairBridge', pairRemapType) {
+    dependsOn pairBridgeJar
+    inputFile.set(pairBridgeJar.flatMap { it.archiveFile })
+    archiveFileName.set('pair-bridge.jar')
+    destinationDirectory.set(layout.buildDirectory.dir('pair-bridge'))
+}
+tasks.named('jar') {
+    dependsOn remapPairBridge
+    from(remapPairBridge.flatMap { it.archiveFile })
 }
