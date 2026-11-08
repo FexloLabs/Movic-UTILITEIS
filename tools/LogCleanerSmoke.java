@@ -75,6 +75,9 @@ public class LogCleanerSmoke {
         try(var files=Files.list(archives)) { if(files.count()!=3)throw new AssertionError("Archive cleanup created backup/temp files"); }
         String crlf = "keep\r\n[Movic] private\r\nkeep2\r\n";
         if (!"keep\r\nkeep2\r\n".equals(LatestLogCleaner.filter(crlf, jar))) throw new AssertionError("CRLF changed");
+        String bridgeLines="Fabric Loader 0.20.1\n- movic_pair_bridge 1\n- fabric-api 0.141.6\nat movic.pair.PairBridge.tick(PairBridge.java:1)\nLoading C:/Temp/movic-pair-bridge-123.jar\nLoading C:/mods/MovicFor5.jar\nKeep another mod\n";
+        String expected="Fabric Loader 0.20.1\n- fabric-api 0.141.6\nKeep another mod\n";
+        if(!LatestLogCleaner.filter(bridgeLines,jar).equals(expected))throw new AssertionError("Bridge records or unrelated Fabric records filtered incorrectly");
         System.out.println("PASS: real Log4j RAF/File writers, no backup files, unrelated agents preserved, concurrent logging, gzip archives/corrupt input, CRLF");
     }
     static byte[] gzip(String text)throws Exception {

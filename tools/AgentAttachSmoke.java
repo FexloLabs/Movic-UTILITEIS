@@ -105,7 +105,19 @@ public class AgentAttachSmoke {
                 try {
                     String marker = "injector.loaded." + agent.getFileName();
                     String state = "injector.released." + agent.getFileName();
-                    if (mode.equals("legacy")) { failure(vm, agent, null); failure(vm, agent, "purge"); continue; }
+                    if (mode.equals("legacy")) {
+                        failure(vm, agent, null);
+                        vm.loadAgent(agent.toString(), "unload");
+                        vm.loadAgent(agent.toString(), "purge");
+                        check("shared".equals(vm.getSystemProperties().getProperty(state)), "shared purge state");
+                        check(vm.getSystemProperties().getProperty("injector.logCleanup." + agent.getFileName()) != null, "shared purge log cleanup");
+                        continue;
+                    }
+                    if(!mode.equals("missing-helper")) {
+                        vm.loadAgent(agent.toString(), "clean-logs");
+                        check(vm.getSystemProperties().getProperty(marker)==null,"log-only cleanup must not start features");
+                        check(vm.getSystemProperties().getProperty("injector.logCleanup."+agent.getFileName())!=null,"log-only result");
+                    }
                     vm.loadAgent(agent.toString(), "purge"); check("not-loaded".equals(vm.getSystemProperties().getProperty(state)), "purge before load");
                     if (mode.equals("no-game") || mode.equals("failure")) {
                         failure(vm, agent, null); check(vm.getSystemProperties().getProperty(marker) == null, "failure marker");

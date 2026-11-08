@@ -119,7 +119,7 @@ public final class SafeModeFeature {
             pendingChat.clear();
             net.minecraft.client.gui.screen.multiplayer.ConnectScreen.connect(
                     new net.minecraft.client.gui.screen.TitleScreen(),client,ServerAddress.parse(address),
-                    new net.minecraft.client.network.ServerInfo("SafeMode host",address,net.minecraft.client.network.ServerInfo.ServerType.OTHER),
+                    serverInfo("SafeMode host",address),
                     false,null);
             System.setProperty("link.target",address);
         } else if(line.startsWith("CHAT ")) {
@@ -132,6 +132,11 @@ public final class SafeModeFeature {
         if(client.world==null || client.getNetworkHandler()==null)return;
         while(!pendingChat.isEmpty())client.getNetworkHandler().sendChatMessage(pendingChat.removeFirst());
     }
+    private static net.minecraft.client.network.ServerInfo serverInfo(String name,String address) {
+        var server=new net.minecraft.client.network.ServerInfo(name,address,net.minecraft.client.network.ServerInfo.ServerType.OTHER);
+        server.setResourcePackPolicy(net.minecraft.client.network.ServerInfo.ResourcePackPolicy.ENABLED);
+        return server;
+    }
     private static boolean shared() {return "shared".equals(System.getProperty("link.mode"));}
     static void tick(MinecraftClient client) {
         if(shared()) {
@@ -143,7 +148,7 @@ public final class SafeModeFeature {
                     sharedRequested=true;
                     net.minecraft.client.gui.screen.multiplayer.ConnectScreen.connect(
                             new net.minecraft.client.gui.screen.TitleScreen(),client,new ServerAddress("127.0.0.1",port),
-                            new net.minecraft.client.network.ServerInfo("SafeMode: "+remote,remote,net.minecraft.client.network.ServerInfo.ServerType.OTHER),false,null);
+                            serverInfo("SafeMode: "+remote,remote),false,null);
                 }
             }
             if(host() && client.player!=null && client.world!=null) {

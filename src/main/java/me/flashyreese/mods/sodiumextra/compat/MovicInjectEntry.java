@@ -19,7 +19,7 @@ public final class MovicInjectEntry {
     private static boolean injected;
     private static boolean begun;
     private static final java.util.Set<Identifier> loadedTextures = new java.util.HashSet<>();
-    private static final Identifier HUD = Identifier.of("movic", "injected_hud");
+    private static final Identifier HUD = Identifier.of("sodium", "compat_hud");
 
     private MovicInjectEntry() {}
 
@@ -50,12 +50,13 @@ public final class MovicInjectEntry {
             loadTextures();
             HudElement hud = (context, counter) -> {
                 if (PanicController.isActive()) return;
+                AutoSwapFeature.render(context);
                 EnabledFeaturesHud.render(context);
                 WatermarkHud.render(context);
                 TargetHud.render(context);
                 PlayerDirectionIndicator.render(context, counter);
-                WardenEspFeature.render(context, MinecraftClient.getInstance());
                 NameTagsFeature.render(context);
+                WexEsp.render(context);
             };
             MovicIsolatedAgent.registerOnce(HudElement.class, hud, null, proxy -> HudElementRegistry.addLast(HUD, (HudElement) proxy));
         } else {
@@ -76,7 +77,9 @@ public final class MovicInjectEntry {
         onClient(() -> {
             if (!begun) return;
             PanicController.activate(MinecraftClient.getInstance());
-            if (MinecraftClient.getInstance().worldRenderer != null) {
+            AutoSwapFeature.cancel(MinecraftClient.getInstance());
+            PvpUtilityFeatures.stopAttached(MinecraftClient.getInstance());
+            if (MinecraftClient.getInstance().world != null && MinecraftClient.getInstance().worldRenderer != null) {
                 MinecraftClient.getInstance().worldRenderer.reload();
             }
         });
@@ -84,11 +87,13 @@ public final class MovicInjectEntry {
 
     public static void dispose() throws Exception {
         if (!begun) return;
-        if (!injected) throw new IllegalStateException("A mod installed in mods cannot be isolated-unloaded");
         stop();
         onClient(() -> {
-            UtilityFeatures.stop(MinecraftClient.getInstance());
-            PlayerEspFeature.detach();
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client != null && client.currentScreen instanceof FeatureMenuScreen) {
+                client.setScreen(null);
+            }
+            UtilityFeatures.stop(client);
             OverlayTextureRenderer.disposeAll();
             for (Identifier id : loadedTextures) MinecraftClient.getInstance().getTextureManager().destroyTexture(id);
             loadedTextures.clear();

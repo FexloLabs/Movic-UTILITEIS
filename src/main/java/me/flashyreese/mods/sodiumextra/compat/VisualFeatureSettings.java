@@ -32,11 +32,12 @@ public final class VisualFeatureSettings {
     public static void tick(MinecraftClient client) {
         LavaVisibilityFeature.tick();
         AncientDebrisScanner.tick(client);
+        XRayFeature.tick(client);
     }
 
     public static void renderWorld(WorldRenderContext context) {
         AncientDebrisScanner.render(context);
-        StorageEspFeature.render(context);
+        XRayFeature.render(context);
     }
 
     public static void updateAnimations(float dt) {

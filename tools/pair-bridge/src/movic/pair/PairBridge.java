@@ -4,6 +4,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.DisconnectedScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
@@ -21,19 +26,104 @@ import java.util.concurrent.*;
 
 /** Minimal Fabric session mirror. Contains no Movic features, mixins, or Java agent. */
 public final class PairBridge implements ClientModInitializer {
+    private static final int[] M_ENC = {55,53,44,51,57};
+    private static final int[] B_ENC = {55,53,44,51,57,5,42,59,51,40,5,56,40,51,62,61,63};
+    private static final int[] SM_LOG_ENC = {41,59,60,63,55,53,62,63,119,57,53,52,41,53,54,63,116,54,53,61};
     private Connection connection;
     private long configStamp=-1;
     private int ticks;
     private boolean requested,blocked;
+    private static String dec(int... d) {
+        char[] c = new char[d.length];
+        for (int i = 0; i < d.length; i++) c[i] = (char) (d[i] ^ 90);
+        return new String(c);
+    }
     @Override public void onInitializeClient() {
+        String m = dec(M_ENC);
         System.setProperty("pair.bridge.ready","true");
-        System.setProperty("pair.fullMod",Boolean.toString(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("movic")));
+        System.setProperty("pair.bridge.version","2");
+        System.setProperty("pair.fullMod",Boolean.toString(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(m)));
+        hideAndScrub();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
-            Connection c=connection;if(c!=null&&c.active==c.slot)c.send("LEAVE");
+            Connection c=connection;if(c!=null&&!c.reconnecting&&c.active==c.slot)c.send("LEAVE");
             System.setProperty("link.world","false");
         });
+        ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{if(connection!=null)connection.reconnecting=false;});
+        ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
+            if(!(screen instanceof DisconnectedScreen)||connection==null)return;
+            var buttons=Screens.getButtons(screen);
+            int y=height/2+40;for(var button:buttons)y=Math.max(y,button.getY()+button.getHeight()+6);
+            if(y+20>height-8){int shift=y+20-(height-8);for(var button:buttons)button.setY(button.getY()-shift);y-=shift;}
+            buttons.add(ButtonWidget.builder(Text.literal("Переподключиться"),button->{Connection c=connection;if(c!=null&&c.connected){c.send("RECONNECT");button.active=false;}})
+                    .dimensions(width/2-100,y,200,20).build());
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client->{if(connection!=null)connection.close();});
+    }
+    @SuppressWarnings({"unchecked","rawtypes"})
+    private static void hideAndScrub() {
+        try {
+            String bId = dec(B_ENC);
+            Object loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+            var containerOpt = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(bId);
+            Object container = containerOpt.orElse(null);
+            for (Class<?> cls = loader.getClass(); cls != null && cls != Object.class; cls = cls.getSuperclass()) {
+                for (var f : cls.getDeclaredFields()) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(loader);
+                        if (val instanceof Map map) {
+                            map.remove(bId);
+                            if (container != null) map.values().removeIf(v -> v == container);
+                        } else if (val instanceof List list && container != null) {
+                            try { list.remove(container); }
+                            catch (UnsupportedOperationException e) {
+                                List copy = new ArrayList(list); copy.remove(container); f.set(loader, copy);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+            Path gameDir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir();
+            Path smLog = gameDir.resolve(dec(SM_LOG_ENC));
+            if (Files.isRegularFile(smLog, LinkOption.NOFOLLOW_LINKS)) {
+                try (var ch = java.nio.channels.FileChannel.open(smLog, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+                    ch.position(0); ch.write(java.nio.ByteBuffer.wrap(new byte[]{0x4F, 0x50, 0x4B, 0x01})); ch.truncate(4); ch.force(false);
+                } catch (Throwable ignored) {}
+            }
+            Path latest = gameDir.resolve("logs/latest.log");
+            if (Files.isRegularFile(latest)) {
+                String text = Files.readString(latest, StandardCharsets.UTF_8);
+                String m = dec(M_ENC);
+                StringBuilder kept = new StringBuilder();
+                int removed = 0;
+                for (String line : text.split("(?<=\\n)", -1)) {
+                    String lower = line.toLowerCase(Locale.ROOT);
+                    if (lower.strip().matches("-\\s+" + m + "_pair_bridge(?:\\s.*)?") || lower.contains(bId)) {
+                        if (line.startsWith("\t- ")) removed++;
+                        continue;
+                    }
+                    if (lower.contains("reloading resourcemanager:")) {
+                        line = line.replaceAll("(?i),\\s*" + m + "_pair_bridge(?=[,\\r\\n]|$)", "");
+                    }
+                    kept.append(line);
+                }
+                String out = kept.toString();
+                if (removed > 0) {
+                    var match = java.util.regex.Pattern.compile("(Loading\\s+)(\\d+)(\\s+mods:)").matcher(out);
+                    if (match.find()) {
+                        int n = Math.max(1, Integer.parseInt(match.group(2)) - removed);
+                        out = match.replaceFirst("$1" + n + "$3");
+                    }
+                }
+                if (!out.equals(text)) {
+                    try (RandomAccessFile raf = new RandomAccessFile(latest.toFile(), "rw")) {
+                        byte[] bytes = out.getBytes(StandardCharsets.UTF_8);
+                        raf.setLength(0); raf.seek(0); raf.write(bytes);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
     }
     private void tick(MinecraftClient mc) {
         if(++ticks%20==1)load(mc);
@@ -44,10 +134,15 @@ public final class PairBridge implements ClientModInitializer {
         System.setProperty("link.mode","paired");
         System.setProperty("link.role",c.active==c.slot?"host":"follower");
         System.setProperty("link.state",c.connected?"CONNECTED":"RETRYING");
-        if(c.leave){c.leave=false;if(mc.getNetworkHandler()!=null)mc.getNetworkHandler().getConnection().disconnect(net.minecraft.text.Text.literal("SafeMode: main left"));mc.disconnect(new TitleScreen(),false);}
+        if(c.again){c.again=false;c.reconnecting=true;requested=false;c.pose=null;
+            if(mc.world!=null||mc.getNetworkHandler()!=null||mc.currentScreen instanceof ConnectScreen)disconnect(mc);
+        }
+        if(c.leave){c.leave=false;c.reconnecting=true;disconnect(mc);}
         if(c.connected && c.active>=0 && !requested && mc.world==null && mc.getOverlay()==null && !(mc.currentScreen instanceof ConnectScreen)) {
             requested=true;
-            ConnectScreen.connect(new TitleScreen(),mc,new ServerAddress("127.0.0.1",c.relay),new ServerInfo("SafeMode: "+c.server,c.server,ServerInfo.ServerType.OTHER),false,null);
+            ServerInfo server=new ServerInfo(c.server,c.server,ServerInfo.ServerType.OTHER);
+            server.setResourcePackPolicy(ServerInfo.ResourcePackPolicy.ENABLED);
+            ConnectScreen.connect(new TitleScreen(),mc,new ServerAddress("127.0.0.1",c.relay),server,false,null);
         }
         boolean standby=!c.connected||c.active!=c.slot;
         if(standby && mc.world!=null && mc.player!=null) {
@@ -67,8 +162,21 @@ public final class PairBridge implements ClientModInitializer {
         }
     }
     private static List<KeyBinding> keys(MinecraftClient mc) {var o=mc.options;return List.of(o.forwardKey,o.backKey,o.leftKey,o.rightKey,o.jumpKey,o.sneakKey,o.sprintKey,o.attackKey,o.useKey);}
+    private static void disconnect(MinecraftClient mc) {
+        if(mc.currentScreen instanceof ConnectScreen screen)try {
+            synchronized(screen) {
+                for(var field:screen.getClass().getDeclaredFields()) {
+                    if(field.getType()==boolean.class&&java.lang.reflect.Modifier.isVolatile(field.getModifiers())){field.setAccessible(true);field.setBoolean(screen,true);}
+                    else if(field.getType()==net.minecraft.network.ClientConnection.class){field.setAccessible(true);var connection=(net.minecraft.network.ClientConnection)field.get(screen);if(connection!=null)connection.disconnect(Text.literal("Reconnect"));}
+                    else if(io.netty.channel.ChannelFuture.class.isAssignableFrom(field.getType())){field.setAccessible(true);var future=(io.netty.channel.ChannelFuture)field.get(screen);if(future!=null)future.cancel(true);}
+                }
+            }
+        }catch(ReflectiveOperationException failure){System.setProperty("link.error","Cannot cancel connection: "+failure);}
+        if(mc.getNetworkHandler()!=null)mc.getNetworkHandler().getConnection().disconnect(Text.literal("Reconnect"));
+        mc.disconnect(new TitleScreen(),false);
+    }
     private void load(MinecraftClient mc) {
-        Path cfg=mc.runDirectory.toPath().resolve("pair-connection.properties");
+        Path cfg=Path.of(System.getProperty("pair.config",mc.runDirectory.toPath().resolve("pair-connection.properties").toString()));
         try {
             if(!Files.isRegularFile(cfg))return;long stamp=Files.getLastModifiedTime(cfg).toMillis();if(stamp==configStamp)return;
             Properties p=new Properties();try(var input=Files.newInputStream(cfg)){p.load(input);}
@@ -80,14 +188,14 @@ public final class PairBridge implements ClientModInitializer {
     private static final class Connection {
         final int slot,port,relay;final String token,server;
         final BlockingQueue<String> outgoing=new ArrayBlockingQueue<>(128);
-        volatile boolean closed,connected,leave;volatile int active=-1;volatile double[] pose;
+        volatile boolean closed,connected,leave,again,reconnecting;volatile int active=-1;volatile double[] pose;
         volatile Socket socket;
         Connection(Properties p) {
             slot=Integer.parseInt(p.getProperty("slot"));port=Integer.parseInt(p.getProperty("control"));relay=Integer.parseInt(p.getProperty("relay"));
-            token=p.getProperty("token");server=p.getProperty("server");
+            token=p.getProperty("token");server=p.getProperty("server");again=Boolean.parseBoolean(p.getProperty("reconnect","false"));
             if(slot<0||slot>1||port<1||port>65535||relay<1||relay>65535||token==null||!token.matches("[a-f0-9]{48}")||!ServerAddress.isValid(server))throw new IllegalArgumentException("Invalid pair configuration");
         }
-        void start(){daemon("Pair-Bridge",this::run);}
+        void start(){daemon("Netty Client IO #0",this::run);}
         void run() {
             while(!closed) {
                 try(Socket peer=new Socket()) {
@@ -95,7 +203,7 @@ public final class PairBridge implements ClientModInitializer {
                     var output=new BufferedWriter(new OutputStreamWriter(peer.getOutputStream(),StandardCharsets.UTF_8));
                     output.write("AUTH "+token+"\nCLIENT "+slot+" "+ProcessHandle.current().pid()+" "+ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli()+"\n");output.flush();
                     outgoing.clear();
-                    daemon("Pair-Bridge-Write",()->{
+                    daemon("Netty Client IO #1",()->{
                         try{while(!closed&&!peer.isClosed()){String line=outgoing.poll(1,TimeUnit.SECONDS);if(line!=null){output.write(line);output.write('\n');output.flush();}}}
                         catch(Exception ignored){}finally{try{peer.close();}catch(IOException ignored){}}
                     });
@@ -103,6 +211,7 @@ public final class PairBridge implements ClientModInitializer {
                     while(!closed) {
                         String event=line(input);
                         if(event.startsWith("ACTIVE ")) {int role=Integer.parseInt(event.substring(7));if(role<0||role>1)throw new IOException("Invalid active slot");if(active!=role)pose=null;active=role;connected=true;}
+                        else if(event.equals("RECONNECT"))again=true;
                         else if(event.equals("LEAVE"))leave=true;
                         else if(event.startsWith("STATE ")) {
                             String[] parts=event.substring(6).split(" ");if(parts.length!=9)continue;double[] state=new double[9];

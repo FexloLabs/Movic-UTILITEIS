@@ -380,8 +380,11 @@ public final class WatermarkHud {
             if (!value.isEmpty()) total += 16 + g.getFontMetrics().stringWidth(value);
         }
         islandWidth = Math.min(WIDTH - 2, total);
-        g.setColor(inPvp ? new Color(138, 28, 34, 246) : new Color(8, 9, 13, 244));
-        g.fill(new RoundRectangle2D.Float(1f, 1f, islandWidth - 2f, HEIGHT - 2f, 12f, 12f));
+        OverlayTextureRenderer.drawGlass(g, 1f, 1f, islandWidth - 2f, HEIGHT - 2f, HEIGHT - 2f, .8f, 0);
+        if (inPvp) {
+            g.setColor(new Color(180, 40, 60, 80));
+            g.fill(new RoundRectangle2D.Float(1f, 1f, islandWidth - 2f, HEIGHT - 2f, HEIGHT - 2f, HEIGHT - 2f));
+        }
         if (highlight) {
             g.setColor(inPvp ? new Color(255, 125, 125) : new Color(139, 105, 218));
             g.setStroke(new BasicStroke(0.7f));

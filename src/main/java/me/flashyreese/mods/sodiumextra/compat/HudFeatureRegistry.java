@@ -35,6 +35,9 @@ public final class HudFeatureRegistry {
         if (entry == FeatureConfiguration.ANCIENT_DEBRIS || FeatureIds.ANCIENT_DEBRIS.equals(entry.id)) {
             return entry.getName() + " [" + FeatureConfiguration.scanRange + "m]";
         }
+        if (entry == XRayFeature.entry || FeatureIds.XRAY.equals(entry.id)) {
+            return entry.getName() + " [" + XRaySettings.distance + "m]";
+        }
         if (entry == FeatureConfiguration.TRIGGER_BOT || FeatureIds.TRIGGER_BOT.equals(entry.id)) {
             return entry.getName() + " [" + FeatureConfiguration.triggerRange + "м]";
         }
@@ -43,9 +46,6 @@ public final class HudFeatureRegistry {
         }
         if (entry == FeatureConfiguration.PLAYER_DIRECTION_INDICATOR || FeatureIds.PLAYER_DIRECTION_INDICATOR.equals(entry.id)) {
             return entry.getName() + " [" + FeatureConfiguration.arrowRange + "m]";
-        }
-        if (entry == FeatureConfiguration.WARDEN_ESP || FeatureIds.WARDEN_ESP.equals(entry.id)) {
-            return entry.getName() + " [" + (int) FeatureConfiguration.wardenMaxDistance + "m]";
         }
         return entry.getName();
     }

@@ -31,6 +31,7 @@ public class FeatureMenuScreen extends Screen {
     private static FeatureConfiguration.FeatureEntry selectedModule = FeatureConfiguration.TRIGGER_BOT;
     private FeatureConfiguration.FeatureEntry expandedModule;
     private float expandProgress;
+    private boolean collapsingSettings;
     private float listScroll;
     private static float catIndicatorY = 50f;
     private static float categorySwitchAnim = 1f;
@@ -76,17 +77,24 @@ public class FeatureMenuScreen extends Screen {
         if (m == FeatureConfiguration.TRIGGER_BOT) return 140f;
         if (m == FeatureConfiguration.AIM_ASSIST) return CombatSettingsController.getAimAssistSettingsHeight(0f);
         if (m == FeatureConfiguration.TARGET_ESP) return TargetEspFeature.getSettingsHeight(0f);
-        if (m == FeatureConfiguration.PLAYER_ESP) return PlayerEspSettings.HEIGHT;
-        if (m == FeatureConfiguration.STORAGE_ESP) return StorageEspSettings.HEIGHT;
         if (m == FeatureConfiguration.AUTO_TOOL) return 36f;
         if (m == FeatureConfiguration.NAME_TAGS) return 36f;
+        if (m == TestAura.entry) return TestAuraSettings.height();
+        if (m == AutoSwapFeature.entry) return AutoSwapSettings.height();
+        if (m == TestAura2.entry) return TestAura2Settings.height();
+        if (m == TestSilentAura.entry) return TestSilentAuraSettings.height();
+        if (m == SpinBotFeature.entry) return SpinBotFeature.settingsHeight();
+        if (m == XRayFeature.entry) return XRaySettings.height();
+        if (m == WexEsp.entry) return WexEsp.OPTIONS.height();
+        if (m == NoOverlayFeature.entry) return NoOverlayFeature.HEIGHT;
+        if (WexMotionSettings.forModule(m) != null) return WexMotionSettings.HEIGHT;
         if (m == FeatureConfiguration.WATERMARK) return WatermarkHud.getSettingsHeight(0f);
         if (m == FeatureConfiguration.NO_DELAY) return NoDelayFeature.getSettingsHeight(0f);
         if (m == FeatureConfiguration.TARGET_HUD) return TargetHud.getSettingsHeight(0f);
         if (m == FeatureConfiguration.AUCTION_HELPER) return AuctionHelperSettings.getHeight();
         if (m == FeatureConfiguration.ANCIENT_DEBRIS) return 72f;
         if (m == FeatureConfiguration.INVISIBLE_ENTITY_VISIBILITY
-                || m == FeatureConfiguration.PLAYER_DIRECTION_INDICATOR || m == FeatureConfiguration.WARDEN_ESP) return 36f;
+                || m == FeatureConfiguration.PLAYER_DIRECTION_INDICATOR) return 36f;
         return 0f;
     }
 
@@ -117,7 +125,6 @@ public class FeatureMenuScreen extends Screen {
 
     @Override
     protected void init() {
-        PlayerEspSettings.cancelDrag();
         NameTagsSettings.cancelDrag();
         FriendsPanel.unfocus();
         if (canvas == null) {
@@ -142,8 +149,8 @@ public class FeatureMenuScreen extends Screen {
         float alpha = OverlayTextureRenderer.easeOutCubic(openAnim);
         // Мягкое затемнение игрового мира
         context.fillGradient(0, 0, this.width, this.height,
-                new Color(5, 8, 16, Math.round(135 * alpha)).getRGB(),
-                new Color(8, 14, 26, Math.round(180 * alpha)).getRGB());
+                new Color(0, 0, 0, Math.round(110 * alpha)).getRGB(),
+                new Color(0, 0, 0, Math.round(110 * alpha)).getRGB());
     }
 
     @Override
@@ -183,7 +190,7 @@ public class FeatureMenuScreen extends Screen {
         boolean needRedraw = hoverChanged || animating || canvasDirty;
         if (needRedraw) redrawPending = true;
         // Java2D rasterization and GL upload are expensive; the cached texture is cheap to draw.
-        long redrawInterval = animating ? 22_000_000L : 33_000_000L;
+        long redrawInterval = 16_666_667L;
         if (redrawPending && (canvasDirty || now - lastCanvasUploadNano >= redrawInterval)) {
             canvasDirty = false;
             redrawPending = false;
@@ -212,6 +219,13 @@ public class FeatureMenuScreen extends Screen {
                     ? 100 + (my - 50) / 32 : 1;
         }
         if (mx >= SIDEBAR_W && selectedCategory != FeatureConfiguration.Category.CAMOUFLAGE) {
+            var modules = FeatureConfiguration.getEntriesByCategory(selectedCategory, searchText);
+            float y = 48f - listScroll;
+            for (int i = 0; i < modules.size(); i++) {
+                if (my >= y && my < y + 28f) return 200 + i;
+                y += rowHeight(modules.get(i));
+            }
+            if (expandedModule == null) return 2;
             return 1_000 + (mx / 6) * 100 + my / 6;
         }
         // Settings and camouflage controls have smaller hit targets.
@@ -221,7 +235,15 @@ public class FeatureMenuScreen extends Screen {
     private boolean updateAnimations(float dt, int mx, int my) {
         boolean animating = false;
         float speed = dt * 10f;
-        if (expandedModule != null && expandProgress < 0.999f) {
+        if (expandedModule != null && collapsingSettings) {
+            expandProgress = OverlayTextureRenderer.approach(expandProgress, 0f, dt * 14f);
+            animating = true;
+            if (expandProgress < 0.01f) {
+                expandedModule = null;
+                expandProgress = 0f;
+                collapsingSettings = false;
+            }
+        } else if (expandedModule != null && expandProgress < 0.999f) {
             expandProgress = OverlayTextureRenderer.approach(expandProgress, 1f, dt * 12f);
             animating = true;
         }
@@ -303,7 +325,6 @@ public class FeatureMenuScreen extends Screen {
         if (TargetEspFeature.isModeMenuAnimating()) animating = true;
         if (WatermarkHud.updateMenuAnimation(dt)) animating = true;
         PlayerDirectionIndicator.updateAnimations(dt);
-        WardenEspFeature.updateAnimations(dt);
 
         if (bindPopupModule != null) {
             lastPopupModule = bindPopupModule;
@@ -328,9 +349,6 @@ public class FeatureMenuScreen extends Screen {
                 animating = true;
             }
         }
-        if (waitingForKey) {
-            animating = true;
-        }
 
         return animating;
     }
@@ -344,7 +362,7 @@ public class FeatureMenuScreen extends Screen {
         Shape oldClip = g.getClip();
         g.clip(outerClip);
 
-        g.setColor(new Color(22, 29, 38));
+        g.setColor(new Color(10, 10, 10));
         g.fillRect(0, 0, SIDEBAR_W, PANEL_H);
 
         // Вертикальные разделительные линии (1px, ультратонкие и аккуратные)
@@ -362,8 +380,7 @@ public class FeatureMenuScreen extends Screen {
         g.setTransform(brandTransform);
 
         if (searchText.isEmpty()) {
-            g.setColor(new Color(43, 62, 78));
-            g.fill(new RoundRectangle2D.Float(8f, catIndicatorY + 1f, SIDEBAR_W - 16f, 30f, 9f, 9f));
+            OverlayTextureRenderer.drawGlassPill(g, 8f, catIndicatorY + 1f, SIDEBAR_W - 16f, 30f, 18f, 1f);
             g.setColor(OverlayTextureRenderer.GLASS_ACCENT);
             g.fill(new RoundRectangle2D.Float(9f, catIndicatorY + 6f, 3f, 20f, 2f, 2f));
         }
@@ -392,6 +409,11 @@ public class FeatureMenuScreen extends Screen {
                 case COMBAT -> OverlayTextureRenderer.drawCombatIcon(g, iconX, iconY, iconColor);
                 case VISUALS -> OverlayTextureRenderer.drawVisualsIcon(g, iconX, iconY, iconColor);
                 case MISC -> OverlayTextureRenderer.drawMiscIcon(g, iconX, iconY, iconColor);
+                case TEST -> {
+                    g.setColor(iconColor);
+                    g.setFont(OverlayTextureRenderer.FONT_SMALL_BOLD);
+                    g.drawString("TEST", (SIDEBAR_W - g.getFontMetrics().stringWidth("TEST")) / 2f, cy + 20f);
+                }
                 case AUTO_PVE -> OverlayTextureRenderer.drawPveIcon(g, iconX, iconY, iconColor);
                 case HUD -> OverlayTextureRenderer.drawHudIcon(g, iconX, iconY, iconColor);
                 case CAMOUFLAGE -> OverlayTextureRenderer.drawCamouflageIcon(g, iconX, iconY, iconColor);
@@ -408,8 +430,6 @@ public class FeatureMenuScreen extends Screen {
         float searchW = CONTENT_W - 24f;
         float searchH = 26f;
 
-        g.setColor(new Color(13, 18, 25));
-        g.fill(new RoundRectangle2D.Float(searchX, searchY, searchW, searchH, 13f, 13f));
         OverlayTextureRenderer.drawGlassPill(g, searchX, searchY, searchW, searchH, 13f, 0.08f + 0.45f * searchFocusAnim);
         if (searchFocusAnim > 0.02f) {
             g.setColor(OverlayTextureRenderer.accentAlpha(80 * searchFocusAnim));
@@ -458,8 +478,7 @@ public class FeatureMenuScreen extends Screen {
 
                 float rowLight = Math.min(1f, 0.28f * hAnim + (isSelected ? 0.3f : 0f));
                 if (rowLight > 0.01f || tAnim > 0.01f) {
-                    g.setColor(OverlayTextureRenderer.lerpColor(new Color(30, 39, 50), new Color(42, 59, 74), rowLight));
-                    g.fill(new RoundRectangle2D.Float(SIDEBAR_W + 8f, myRow + 1f, CONTENT_W - 16f, modRowH - 2f, 8f, 8f));
+                    OverlayTextureRenderer.drawGlassPill(g, SIDEBAR_W + 8f, myRow + 1f, CONTENT_W - 16f, modRowH - 2f, 18f, rowLight);
                 }
                 if (tAnim > 0.01f) {
                     float barH = 15f * OverlayTextureRenderer.easeOutBack(tAnim);
@@ -485,7 +504,7 @@ public class FeatureMenuScreen extends Screen {
                     Shape expandedClip = g.getClip();
                     g.clip(new Rectangle2D.Float(SIDEBAR_W + 16f, myRow + 28f,
                             CONTENT_W - 32f, (settingsHeight(m) + 34f) * expandProgress));
-                    g.setColor(new Color(24, 34, 45, 180));
+                    g.setColor(new Color(13, 13, 13));
                     g.fill(new RoundRectangle2D.Float(SIDEBAR_W + 16f, myRow + 30f,
                             CONTENT_W - 32f, settingsHeight(m) + 30f, 9f, 9f));
                     drawExpandedSettings(g, mx, my, m, settingY);
@@ -534,7 +553,7 @@ public class FeatureMenuScreen extends Screen {
             float keyBoxW = popW - 40f;
             float keyBoxH = 32f;
 
-            float wp = waitingForKey ? (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0)) : 0f;
+            float wp = waitingForKey ? 1f : 0f;
             OverlayTextureRenderer.drawGlassPill(g, keyBoxX, keyBoxY, keyBoxW, keyBoxH, 12f, waitingForKey ? 0.35f + 0.4f * wp : 0.05f);
 
             String keyText = waitingForKey
@@ -590,12 +609,26 @@ public class FeatureMenuScreen extends Screen {
             if (bindPopupModule == null) CombatSettingsController.drawAimTargetMenuOverlay(g, mx, my, rx, rw, y);
         } else if (module == FeatureConfiguration.TARGET_ESP) {
             TargetEspFeature.drawSettings(g, mx, my, rx, rw, y, bindPopupModule != null);
-        } else if (module == FeatureConfiguration.PLAYER_ESP) {
-            PlayerEspSettings.draw(g, rx, rw, y);
-        } else if (module == FeatureConfiguration.STORAGE_ESP) {
-            StorageEspSettings.draw(g,rx,rw,y);
+        } else if (module == AutoSwapFeature.entry) {
+            AutoSwapSettings.draw(g,mx,my,rx,rw,y);
         } else if (module == FeatureConfiguration.AUTO_TOOL) {
             AutoToolSettings.draw(g,rx,rw,y);
+        } else if (module == TestAura.entry) {
+            TestAuraSettings.draw(g, rx, y);
+        } else if (module == TestAura2.entry) {
+            TestAura2Settings.draw(g, rx, y);
+        } else if (module == TestSilentAura.entry) {
+            TestSilentAuraSettings.draw(g, rx, y);
+        } else if (module == SpinBotFeature.entry) {
+            SpinBotFeature.draw(g, rx, rw, y);
+        } else if (module == XRayFeature.entry) {
+            XRaySettings.draw(g, rx, y);
+        } else if (module == WexEsp.entry) {
+            WexEsp.OPTIONS.draw(g, rx, rw, y);
+        } else if (module == NoOverlayFeature.entry) {
+            NoOverlayFeature.draw(g, rx, rw, y);
+        } else if (WexMotionSettings.forModule(module) != null) {
+            WexMotionSettings.draw(WexMotionSettings.forModule(module), g, rx, rw, y);
         } else if (module == FeatureConfiguration.NAME_TAGS) {
             NameTagsSettings.draw(g,rx,rw,y);
         } else if (module == FeatureConfiguration.WATERMARK) {
@@ -604,8 +637,6 @@ public class FeatureMenuScreen extends Screen {
             NoDelayFeature.drawSettings(g, rx, rw, y);
         } else if (module == FeatureConfiguration.TARGET_HUD) {
             TargetHud.drawSettings(g, mx, my, rx, rw, y);
-        } else if (module == FeatureConfiguration.WARDEN_ESP) {
-            WardenEspFeature.drawSettings(g, rx, rw, y);
         } else if (module == FeatureConfiguration.AUCTION_HELPER) {
             AuctionHelperSettings.draw(g, rx, rw, y);
         }
@@ -687,6 +718,7 @@ public class FeatureMenuScreen extends Screen {
                     categorySwitchAnim = 0f;
                     searchText = "";
                     expandedModule = null;
+                    collapsingSettings = false;
                     expandProgress = 0f;
                     AuctionHelperSettings.unfocus();
                     listScroll = 0f;
@@ -735,8 +767,15 @@ public class FeatureMenuScreen extends Screen {
                     selectedModule = m;
                 } else if (button == 1) {
                     if(settingsHeight(m)<=0f)return true;
-                    expandedModule = expandedModule == m ? null : m;
-                    expandProgress = 0f;
+                    if (expandedModule == m && !collapsingSettings) {
+                        collapsingSettings = true;
+                    } else if (expandedModule == m) {
+                        collapsingSettings = false;
+                    } else {
+                        expandedModule = m;
+                        expandProgress = 0f;
+                        collapsingSettings = false;
+                    }
                     AuctionHelperSettings.unfocus();
                     selectedModule = m;
                     TargetEspFeature.closeModeMenu();
@@ -753,7 +792,7 @@ public class FeatureMenuScreen extends Screen {
             }
         }
 
-        if (expandedModule != null && expandProgress > 0.95f && modules.contains(expandedModule)) {
+        if (expandedModule != null && !collapsingSettings && expandProgress > 0.95f && modules.contains(expandedModule)) {
             float sy = settingsY(modules, expandedModule);
             if (my >= sy - 6f && my < sy + settingsHeight(expandedModule) + 6f) {
                 float rx = SIDEBAR_W + 28f;
@@ -770,20 +809,24 @@ public class FeatureMenuScreen extends Screen {
                     return CombatSettingsController.mouseClickedAimAssist(mx, my, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.TARGET_ESP)
                     return TargetEspFeature.mouseClicked(mx, my, rx, rw, sy);
-                if (expandedModule == FeatureConfiguration.PLAYER_ESP)
-                    return PlayerEspSettings.click(mx, my, button, rx, rw, sy);
-                if (expandedModule == FeatureConfiguration.STORAGE_ESP)
-                    return StorageEspSettings.click(mx,my,button,rx,rw,sy);
                 if (expandedModule == FeatureConfiguration.AUTO_TOOL)
                     return AutoToolSettings.click(mx,my,button,rx,rw,sy);
+                if (expandedModule == TestAura.entry) return TestAuraSettings.click(mx, my, button, rx, sy);
+                if (expandedModule == AutoSwapFeature.entry) return AutoSwapSettings.click(mx,my,button,rx,rw,sy);
+                if (expandedModule == TestAura2.entry) return TestAura2Settings.click(mx, my, button, rx, sy);
+                if (expandedModule == TestSilentAura.entry) return TestSilentAuraSettings.click(mx, my, button, rx, sy);
+                if (expandedModule == SpinBotFeature.entry) return SpinBotFeature.click(mx, my, button, rx, rw, sy);
+                if (expandedModule == XRayFeature.entry) return XRaySettings.click(mx, my, button, rx, sy);
+                if (expandedModule == WexEsp.entry) return WexEsp.OPTIONS.click(mx, my, button, rx, rw, sy);
+                if (expandedModule == NoOverlayFeature.entry) return NoOverlayFeature.click(mx, my, button, rx, rw, sy);
+                var motionStyles = WexMotionSettings.forModule(expandedModule);
+                if (motionStyles != null) return WexMotionSettings.click(motionStyles, mx, my, button, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.NAME_TAGS)
                     return NameTagsSettings.click(mx,my,button,rx,rw,sy);
                 if (expandedModule == FeatureConfiguration.TARGET_HUD)
                     return TargetHud.mouseClicked(mx, my, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.NO_DELAY)
                     return NoDelayFeature.mouseClicked(mx, my, button, rx, rw, sy);
-                if (expandedModule == FeatureConfiguration.WARDEN_ESP)
-                    return WardenEspFeature.mouseClicked(mx, my, rx, rw, sy);
                 if (expandedModule == FeatureConfiguration.AUCTION_HELPER)
                     return AuctionHelperSettings.click(mx, my, rx, rw, sy);
                 return true;
@@ -814,12 +857,10 @@ public class FeatureMenuScreen extends Screen {
         if (expandedModule == FeatureConfiguration.TRIGGER_BOT && CombatSettingsController.mouseDraggedTrigger(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.AIM_ASSIST && CombatSettingsController.mouseDraggedAimAssist(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.TARGET_ESP && TargetEspFeature.mouseDragged(mx, rx, rw)) return true;
-        if (expandedModule == FeatureConfiguration.PLAYER_ESP && PlayerEspSettings.drag(mx, rx, rw)) return true;
-        if (expandedModule == FeatureConfiguration.STORAGE_ESP && StorageEspSettings.drag(mx,rx,rw)) return true;
         if (expandedModule == FeatureConfiguration.NAME_TAGS && NameTagsSettings.drag(mx,rx,rw)) return true;
         if (expandedModule == FeatureConfiguration.NO_DELAY && NoDelayFeature.mouseDragged(mx, rx, rw)) return true;
-        if (expandedModule == FeatureConfiguration.WARDEN_ESP && WardenEspFeature.mouseDragged(mx, rx, rw)) return true;
         if (expandedModule == FeatureConfiguration.AUCTION_HELPER && AuctionHelperSettings.drag(mx, rx, rw)) return true;
+        if (expandedModule == SpinBotFeature.entry && SpinBotFeature.mouseDragged(mx, rx, rw)) return true;
         return super.mouseDragged(click, offsetX, offsetY);
     }
 
@@ -836,12 +877,10 @@ public class FeatureMenuScreen extends Screen {
         if (PlayerDirectionIndicator.mouseReleased()) return true;
         if (CombatSettingsController.mouseReleased()) return true;
         if (TargetEspFeature.mouseReleased()) return true;
-        if (PlayerEspSettings.release()) return true;
-        if (StorageEspSettings.release()) return true;
         if (NameTagsSettings.release()) return true;
         if (NoDelayFeature.mouseReleased()) return true;
-        if (WardenEspFeature.mouseReleased()) return true;
         if (AuctionHelperSettings.release()) return true;
+        if (SpinBotFeature.mouseReleased()) return true;
         return super.mouseReleased(click);
     }
 
@@ -918,6 +957,7 @@ public class FeatureMenuScreen extends Screen {
             return true;
         }
 
+        if (expandedModule == AutoSwapFeature.entry && AutoSwapSettings.keyPressed(key)) return true;
         if (expandedModule == FeatureConfiguration.AUCTION_HELPER && AuctionHelperSettings.keyPressed(key)) return true;
 
         if (key == GLFW.GLFW_KEY_O || key == GLFW.GLFW_KEY_ESCAPE) {

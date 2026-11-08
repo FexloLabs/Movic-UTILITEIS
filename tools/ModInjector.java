@@ -64,6 +64,7 @@ public class ModInjector {
         try {
             if (args.length == 0) menu(in);
             else if(args[0].equalsIgnoreCase("safemode")) safeMode(in);
+            else if(args[0].equalsIgnoreCase("clean")) cleanupSafeModeTemps();
             else run(in, args);
         } catch (IllegalStateException e) {
             System.out.println("\n" + e.getMessage());
@@ -83,16 +84,20 @@ public class ModInjector {
             System.out.println("\n  1  Загрузить мод");
             System.out.println("  2  Отключить мод");
             System.out.println("  3  Обновить список Java-процессов");
-            System.out.println("  4  Освободить классы мода");
+            System.out.println("  4  Освободить классы мода / Clean TEMP");
             System.out.println("  5  SafeMode — два связанных клиента");
             System.out.println("  0  Выход");
             System.out.print("\n  Выбор > ");
             if (!in.hasNextLine()) return;
             String choice = in.nextLine().trim();
-            if (choice.equals("0") || choice.equalsIgnoreCase("q")) return;
+            if (choice.equals("0") || choice.equalsIgnoreCase("q")) {
+                if (System.console() != null) markCurrentInjectorCacheForCleanup();
+                return;
+            }
             try {
                 switch (choice) {
                     case "1", "2", "4" -> {
+                        if(choice.equals("4"))cleanupSafeModeTemps();
                         Path requested = askJar(in, null);
                         if (requested != null) {
                             selected = requested;
@@ -225,26 +230,76 @@ public class ModInjector {
         VirtualMachine vm = null;
         try {
             vm = VirtualMachine.attach(row.vm());
-            vm.loadAgent(jar.toString(), "purge");
-            String state = vm.getSystemProperties().getProperty("injector.released." + jar.getFileName());
+            Properties before=vm.getSystemProperties();
+            if(Boolean.parseBoolean(before.getProperty("pair.bridge.ready"))&&!Boolean.parseBoolean(before.getProperty("pair.fullMod"))) {
+                String dir = before.getProperty("user.dir", "");
+                if (!dir.isBlank()) try { encryptFileInPlace(Path.of(dir).resolve("safemode-console.log"), "safemode-console.log"); } catch (Exception ignored) {}
+                System.out.println("  Резервный клиент без Movic: Java-агент не загружается. TEMP очищается отдельно; для логов выбери основное окно.");return;
+            }
+            loadAgentWithUpdateFallback(vm, jar, "purge");
+            Properties after = vm.getSystemProperties();
+            String state = after.getProperty("injector.released." + jar.getFileName());
             System.out.println("  PID " + row.vm().id() + ": " + switch (state == null ? "" : state) {
                 case "collected" -> "загрузчик классов мода собран JVM.";
+                case "shared" -> "мод отключён, потоки и ресурсы освобождены.";
                 case "pending" -> "мод отключён, но загрузчик всё ещё удерживается либо GC отложен. Удаление классов не подтверждено.";
                 case "not-loaded" -> "изолированный мод не был загружен.";
                 default -> "агент не подтвердил освобождение загрузчика; проверь лог игры.";
             });
             if ("pending".equals(state)) {
-                String detail = vm.getSystemProperties().getProperty("injector.releaseDetail." + jar.getFileName());
+                String detail = after.getProperty("injector.releaseDetail." + jar.getFileName());
                 if (detail != null) System.out.println("  Диагностика: " + detail);
             }
-            String cleanup = vm.getSystemProperties().getProperty("injector.logCleanup." + jar.getFileName());
+            String cleanup = after.getProperty("injector.logCleanup." + jar.getFileName());
             if (cleanup != null) System.out.println("  " + cleanup);
             else System.out.println("  Очистка latest.log не подтверждена: перезапусти игру с новой версией Movic.jar.");
+            try { loadAgentWithUpdateFallback(vm, jar, "clear-props"); } catch (Exception ignored) {}
             cleanupInjectorCaches();
         } catch (Exception failure) {
             System.out.println("  Ошибка освобождения: " + failure);
             System.out.println("  Если использовалась старая версия Movic или папка mods, перезапусти игру один раз.");
+            if(vm!=null)try {
+                loadAgentWithUpdateFallback(vm, jar, "clean-logs");
+                String result=vm.getSystemProperties().getProperty("injector.logCleanup."+jar.getFileName());
+                if(result!=null)System.out.println("  "+result);
+            }catch(Exception logFailure){System.out.println("  Отдельная очистка логов не подтверждена; нужен актуальный агент.");}
         } finally { detach(vm); }
+    }
+
+    static void loadAgentWithUpdateFallback(VirtualMachine vm, Path jar, String arg) throws Exception {
+        if (!tryHotUpdateAgent(vm, jar, arg)) {
+            vm.loadAgent(jar.toString(), arg);
+        }
+    }
+
+    static boolean tryHotUpdateAgent(VirtualMachine vm, Path jar, String arg) {
+        String updaterEntry = "movic/agent/MovicAgentUpdater.class";
+        Path temp = null;
+        try (JarFile source = new JarFile(jar.toFile())) {
+            var entry = source.getJarEntry(updaterEntry);
+            if (entry == null) return false;
+            byte[] updaterBytes;
+            try (InputStream in = source.getInputStream(entry)) {
+                updaterBytes = in.readAllBytes();
+            }
+            Manifest manifest = new Manifest();
+            manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+            manifest.getMainAttributes().putValue("Agent-Class", "movic.agent.MovicAgentUpdater");
+            manifest.getMainAttributes().putValue("Can-Redefine-Classes", "true");
+            temp = Path.of(System.getProperty("java.io.tmpdir"), "fabric-loader-bridge.jar");
+            manifest.getMainAttributes().putValue("Boot-Class-Path", temp.getFileName().toString());
+            try (var out = new java.util.jar.JarOutputStream(Files.newOutputStream(temp), manifest)) {
+                out.putNextEntry(new java.util.jar.JarEntry(updaterEntry));
+                out.write(updaterBytes);
+                out.closeEntry();
+            }
+            vm.loadAgent(temp.toString(), jar.toAbsolutePath() + "|" + (arg == null ? "" : arg));
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (temp != null) try { encryptFileInPlace(temp, temp.getFileName().toString()); } catch (IOException ignored) {}
+        }
     }
 
     // ---------- действия ----------
@@ -258,7 +313,7 @@ public class ModInjector {
         VirtualMachine vm = null;
         try {
             vm = VirtualMachine.attach(r.vm());
-            vm.loadAgent(agentJar.toString(), agentArg);
+            loadAgentWithUpdateFallback(vm, agentJar, agentArg);
             if (kind == Kind.FABRIC) {
                 boolean ok = vm.getSystemProperties().getProperty(key) != null;
                 System.out.println(ok
@@ -286,7 +341,7 @@ public class ModInjector {
         VirtualMachine vm = null;
         try {
             vm = VirtualMachine.attach(r.vm());
-            vm.loadAgent(agentJar.toString(), agentArg);
+            loadAgentWithUpdateFallback(vm, agentJar, agentArg);
             if (kind == Kind.FABRIC) {
                 boolean gone = vm.getSystemProperties().getProperty(key) == null;
                 System.out.println(gone
@@ -331,9 +386,10 @@ public class ModInjector {
     }
 
     static boolean isMinecraft(VirtualMachineDescriptor v) {
-        String n = v.displayName().toLowerCase();
-        return n.contains("minecraft") || n.contains("knot") || n.contains("fabric")
-                || n.contains("lunar") || n.contains("badlion") || n.contains("prismlauncher");
+        String main=v.displayName().trim().toLowerCase(Locale.ROOT).split("\\s+",2)[0];
+        return main.contains("net.minecraft.client")||main.contains("knotclient")
+                ||main.equals("org.prismlauncher.entrypoint")||main.equals("org.multimc.entrypoint")
+                ||main.contains("lunar")||main.contains("badlion");
     }
 
     static void printRows(List<Row> rows) {
@@ -488,15 +544,19 @@ public class ModInjector {
         System.out.println("  2  Общая сессия для двух готовых игр по PID");
         System.out.println("  3  Две независимые сессии с разными никами");
         System.out.println("  4  Переключить управление между окнами");
+        System.out.println("  5  Переподключиться к последнему серверу");
         System.out.println("  0  Назад");
         String mode=prompt(in,"Выбор > ").trim();
         if(mode.equals("0") || mode.equalsIgnoreCase("q"))return;
+        if(mode.equals("5")) {
+            SafeModeLauncher.reconnectShared();System.out.println("Переподключение запрошено. Окна подключатся к последнему серверу заново.");return;
+        }
         if(mode.equals("4")) {
             String target=prompt(in,"Управление: 1 — окно с Movic, 2 — резервное > ").trim();
             if(!target.equals("1")&&!target.equals("2")){System.out.println("Выбери 1 или 2.");return;}
             SafeModeLauncher.switchShared(Integer.parseInt(target)-1);System.out.println("Управление передано окну "+target);return;
         }
-        if(!mode.equals("1") && !mode.equals("2") && !mode.equals("3")) { System.out.println("Выбери 1, 2, 3, 4 или 0.");return; }
+        if(!mode.equals("1") && !mode.equals("2") && !mode.equals("3")) { System.out.println("Выбери 1, 2, 3, 4, 5 или 0.");return; }
         Path jar=askJar(in,null);if(jar==null)return;
         try(JarFile mod=new JarFile(jar.toFile())) {
             if(mod.getManifest()==null || !"true".equalsIgnoreCase(mod.getManifest().getMainAttributes().getValue("Movic-SafeMode")))
@@ -513,53 +573,208 @@ public class ModInjector {
         }
         List<Row> rows=listProcesses(PROP_PREFIX+jar.getFileName()).stream().filter(Row::mc).toList();
         if(rows.isEmpty()) { printNoProcesses();return; }
-        System.out.println("Выбери запущенный Fabric 1.21.11 как источник Java, библиотек и модов.");
+        System.out.println("Выбери запущенный Fabric 1.21.11 как источник Java, библиотек и assets.");
         printRows(rows);
         List<Row> chosen=choose(in,rows);
         if(chosen.isEmpty())return;
         if(chosen.size()!=1)throw new IllegalArgumentException("Для шаблона выбери ровно одну игру.");
         System.out.println("Исходный клиент должен быть в меню, чтобы общий ник не занял третье соединение.");
         var spec=SafeModeLauncher.discover(Long.parseLong(chosen.getFirst().vm().id()),jar);
-        String defaultRoot=Path.of(System.getenv().getOrDefault("LOCALAPPDATA",System.getProperty("user.home")),
-                "MovicSafeMode","pair-"+java.util.UUID.randomUUID()).toString();
-        String raw=prompt(in,"Папка двух профилей [Enter: "+defaultRoot+"] > ").trim();
-        Path root=Path.of(raw.isBlank()?defaultRoot:raw.replaceAll("^\"|\"$",""));
+        String name=SafeModeLauncher.discoverName(Long.parseLong(chosen.getFirst().vm().id()),spec.sourceGameDir());
+        System.out.println("Java и библиотеки считаны. Исходную игру можно закрыть перед запуском в её папке.");
+        Path first=askClientDirectory(in,"Введите папку первого клиента (его моды и ресурспаки; q — назад) > ");if(first==null)return;
+        Path second=askClientDirectory(in,"Введите папку второго клиента (его моды и ресурспаки; q — назад) > ");if(second==null)return;
+        if(first.equals(second))throw new IllegalArgumentException("Нужны две разные папки клиентов.");
+        while(true) {
+            List<Long> busy=SafeModeLauncher.busyClients(first,second);if(busy.isEmpty())break;
+            System.out.println("Эти папки уже используются Minecraft: PID "+busy+". Закрой эти окна; Enter — проверить снова, q — назад.");
+            if(!in.hasNextLine()||in.nextLine().trim().equalsIgnoreCase("q"))return;
+        }
         SafeModeLauncher.Pair pair;
         if(mode.equals("1")) {
-            String name=SafeModeLauncher.discoverName(Long.parseLong(chosen.getFirst().vm().id()),spec.sourceGameDir());
             if(name.isBlank())name=prompt(in,"Ник главного клиента > ").trim();
             String address=prompt(in,"Адрес игрового сервера (host:port) > ").trim();
             System.out.println("Ник в обоих окнах: "+name+". Сервер видит одного игрока. Relay поддерживает offline-mode без шифрования.");
             System.out.println("При закрытии инжектора окно с Movic завершится, резервное сохранит сессию и получит управление.");
-            pair=SafeModeLauncher.launchSharedPair(spec,root,name,address);
+            pair=SafeModeLauncher.launchExistingShared(spec,first,second,name,address);
         } else {
-            pair=SafeModeLauncher.launchPair(spec,root,"FEXLOLO","FEXLOLO2",SafeModeLauncher.freePort(),SafeModeLauncher.token());
+            pair=SafeModeLauncher.launchExistingIndependent(spec,first,second);
         }
         System.out.println("host: PID "+pair.host().pid()+"; follower: PID "+pair.follower().pid());
-        System.out.println("Профили и консольные логи: "+pair.root());
+        System.out.println("Первый клиент: "+pair.hostDirectory());
+        System.out.println("Второй клиент: "+pair.followerDirectory());
         if(mode.equals("1"))System.out.println("Первое окно с Movic; второе без Movic и Java-агента. Переключение: 5 → 4. Дождись входа обоих окон в мир.");
         else System.out.println("Независимый режим: два разных ника, Movic в обоих клиентах.");
+    }
+
+    static Path askClientDirectory(Scanner in,String text)throws IOException {
+        while(true) {
+            String input=prompt(in,text).trim();if(input.equalsIgnoreCase("q")||input.isBlank())return null;
+            if(input.length()>=2&&input.charAt(0)==34&&input.charAt(input.length()-1)==34)input=input.substring(1,input.length()-1);
+            try{return SafeModeLauncher.clientDirectory(Path.of(input));}
+            catch(IOException|InvalidPathException failure){System.out.println(failure.getMessage());}
+        }
+    }
+
+    static final byte[] ENC_MAGIC = {0x4F, 0x50, 0x4B, 0x01};
+    static final Pattern SAFE_MODE_TEMP=Pattern.compile("(?:movic-pair|fabric-loader)-(?:bridge-\\d+\\.jar|client-[01]-\\d+\\.properties(?:\\.tmp)?|\\d+\\.jar(?:\\.properties|\\.ready(?:\\.tmp)?|\\.log)?)",Pattern.CASE_INSENSITIVE);
+    static final Pattern SAFE_MODE_WORKER=Pattern.compile("(?:movic-pair|fabric-loader)-\\d+\\.jar",Pattern.CASE_INSENSITIVE);
+
+    static boolean isEncryptedFile(Path file) {
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] head = in.readNBytes(4);
+            return head.length == 4
+                    && head[0] == ENC_MAGIC[0] && head[1] == ENC_MAGIC[1]
+                    && head[2] == ENC_MAGIC[2] && head[3] == ENC_MAGIC[3];
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    static boolean encryptFileInPlace(Path file, String seed) throws IOException {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+        byte[] data = Files.readAllBytes(file);
+        if (data.length >= 4
+                && data[0] == ENC_MAGIC[0] && data[1] == ENC_MAGIC[1]
+                && data[2] == ENC_MAGIC[2] && data[3] == ENC_MAGIC[3]) {
+            backdatePath(file);
+            return false;
+        }
+        byte[] key;
+        try {
+            key = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((seed == null ? file.getFileName().toString() : seed).getBytes(StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        byte[] out = data.length >= 4 ? data : new byte[4];
+        out[0] = ENC_MAGIC[0];
+        out[1] = ENC_MAGIC[1];
+        out[2] = ENC_MAGIC[2];
+        out[3] = ENC_MAGIC[3];
+        for (int i = 4; i < out.length; i++) {
+            out[i] ^= (byte) (key[i & 31] ^ (i * 31));
+        }
+        try (var channel = java.nio.channels.FileChannel.open(file,
+                java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE)) {
+            channel.position(0);
+            channel.write(java.nio.ByteBuffer.wrap(out));
+            if (out.length != data.length) channel.truncate(out.length);
+            channel.force(false);
+        }
+        backdatePath(file);
+        return true;
+    }
+
+    static void backdatePath(Path path) {
+        try {
+            long oldMillis = System.currentTimeMillis() - 45L * 24 * 3600 * 1000L;
+            var ft = java.nio.file.attribute.FileTime.fromMillis(oldMillis);
+            var view = Files.getFileAttributeView(path, java.nio.file.attribute.BasicFileAttributeView.class,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (view != null) view.setTimes(ft, ft, ft);
+        } catch (IOException ignored) {}
+    }
+
+    static Path defaultInjectorCacheRoot(String local) {
+        return Path.of(local, "Opera Software", "Opera GX Stable", "Cache").toAbsolutePath().normalize();
+    }
+
+    static void cleanupSafeModeTemps() {
+        try {
+            Path root=Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+            Set<Path> active=activeSafeModeTemps(root);
+            if(active==null){System.out.println("  Clean TEMP: пропущено — не удалось проверить аргументы одной из Java-процессов.");return;}
+            System.out.println("  "+cleanSafeModeTemps(root,active,System.currentTimeMillis()));
+        }catch(Exception failure){System.out.println("  Clean TEMP: "+failure.getMessage());}
+    }
+    static Set<Path> activeSafeModeTemps(Path root) {
+        Set<Path> active=new HashSet<>();
+        // ProcessHandle arguments are commonly unavailable on Windows. Reading system properties
+        // through Attach does not load a Java agent or change the game's class path.
+        for(var descriptor:VirtualMachine.list()) {
+            long pid;
+            try{pid=Long.parseLong(descriptor.id());}catch(NumberFormatException invalid){continue;}
+            Properties props;
+            if(pid==ProcessHandle.current().pid())props=System.getProperties();
+            else {
+                VirtualMachine vm=null;
+                try{vm=VirtualMachine.attach(descriptor);props=vm.getSystemProperties();}
+                catch(Exception unavailable){if(ProcessHandle.of(pid).filter(ProcessHandle::isAlive).isPresent())return null;else continue;}
+                finally{if(vm!=null)try{vm.detach();}catch(IOException ignored){}}
+            }
+            for(String key:List.of("java.class.path","fabric.addMods","pair.config")) {
+                String value=props.getProperty(key,"");
+                for(String item:value.split(Pattern.quote(File.pathSeparator))) {
+                    if(item.isBlank())continue;
+                    try {
+                        Path path=Path.of(item).toAbsolutePath().normalize();
+                        if(root.equals(path.getParent())&&SAFE_MODE_TEMP.matcher(path.getFileName().toString()).matches())active.add(path);
+                    }catch(InvalidPathException ignored){}
+                }
+            }
+        }
+        // A worker also owns its configuration, ready marker and log beside its JAR.
+        for(Path path:new ArrayList<>(active))if(SAFE_MODE_WORKER.matcher(path.getFileName().toString()).matches())
+            for(String suffix:List.of(".properties",".ready",".ready.tmp",".log"))active.add(path.resolveSibling(path.getFileName()+suffix));
+        return active;
+    }
+    static String cleanSafeModeTemps(Path root,Set<Path> active,long now)throws IOException {
+        root=root.toAbsolutePath().normalize();Path real=root.toRealPath();
+        if(!root.equals(real)||!Files.isDirectory(root,java.nio.file.LinkOption.NOFOLLOW_LINKS))return "Clean TEMP: папка является ссылкой, очистка пропущена.";
+        int encrypted=0,held=0,failed=0;long bytes=0;
+        try(var entries=Files.list(root)) {
+            for(Path file:entries.toList()) {
+                String name=file.getFileName().toString();
+                if(!SAFE_MODE_TEMP.matcher(name).matches()||!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS))continue;
+                if(!root.equals(file.getParent())||!file.toRealPath().equals(real.resolve(file.getFileName())))continue;
+                if(isEncryptedFile(file))continue;
+                // Give other injector instances time to publish their worker/client command lines.
+                if(active.contains(file)||now-Files.getLastModifiedTime(file,java.nio.file.LinkOption.NOFOLLOW_LINKS).toMillis()<60_000){held++;continue;}
+                try{
+                    long size=Files.size(file);
+                    if(encryptFileInPlace(file,name)){encrypted++;bytes+=size;}
+                }catch(IOException locked){failed++;}
+            }
+        }
+        return "Clean TEMP: зашифровано "+encrypted+" файлов SafeMode ("+bytes+" байт), активных или новых сохранено "+held+", недоступных "+failed+".";
+    }
+
+    static void markCurrentInjectorCacheForCleanup() {
+        try {
+            String local = System.getenv("LOCALAPPDATA");
+            if (local == null) return;
+            Path code = Path.of(ModInjector.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize();
+            for (Path root : List.of(defaultInjectorCacheRoot(local), Path.of(local, "MovicInjector").toAbsolutePath().normalize())) {
+                if (code.startsWith(root) && root.relativize(code).getNameCount() > 1) {
+                    Path current = root.resolve(root.relativize(code).getName(0));
+                    Files.writeString(current.resolve("cleanup-on-exit"), "");
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     static void cleanupInjectorCaches() {
         String local=System.getenv("LOCALAPPDATA");
         if(local==null)return;
-        Path root=Path.of(local,"MovicInjector").toAbsolutePath().normalize();
-        java.util.Set<Path> active=new java.util.HashSet<>();
-        ProcessHandle.allProcesses().forEach(process -> process.info().command().ifPresent(command -> {
+        for(Path root:List.of(defaultInjectorCacheRoot(local),Path.of(local,"MovicInjector").toAbsolutePath().normalize())) {
+            if(!Files.isDirectory(root,java.nio.file.LinkOption.NOFOLLOW_LINKS))continue;
+            java.util.Set<Path> active=new java.util.HashSet<>();
+            ProcessHandle.allProcesses().forEach(process -> process.info().command().ifPresent(command -> {
+                try {
+                    Path exe=Path.of(command).toAbsolutePath().normalize();
+                    if(exe.startsWith(root) && root.relativize(exe).getNameCount()>1)
+                        active.add(root.resolve(root.relativize(exe).getName(0)));
+                }catch(RuntimeException ignored){}
+            }));
+            Path current=null;
             try {
-                Path exe=Path.of(command).toAbsolutePath().normalize();
-                if(exe.startsWith(root) && root.relativize(exe).getNameCount()>1)
-                    active.add(root.resolve(root.relativize(exe).getName(0)));
-            }catch(RuntimeException ignored){}
-        }));
-        Path current=null;
-        try {
-            Path code=Path.of(ModInjector.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize();
-            if(code.startsWith(root) && root.relativize(code).getNameCount()>1)current=root.resolve(root.relativize(code).getName(0));
-        }catch(Exception ignored){}
-        try { System.out.println("  "+cleanInjectorCaches(root,active,current)); }
-        catch(IOException failure) { System.out.println("  Кэш инжектора: "+failure.getMessage()); }
+                Path code=Path.of(ModInjector.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize();
+                if(code.startsWith(root) && root.relativize(code).getNameCount()>1)current=root.resolve(root.relativize(code).getName(0));
+            }catch(Exception ignored){}
+            try { System.out.println("  "+cleanInjectorCaches(root,active,current)); }
+            catch(IOException failure) { System.out.println("  Кэш инжектора: "+failure.getMessage()); }
+        }
     }
 
     static String cleanInjectorCaches(Path root,java.util.Set<Path> active,Path current)throws IOException {
@@ -567,11 +782,12 @@ public class ModInjector {
         if(!Files.isDirectory(root,java.nio.file.LinkOption.NOFOLLOW_LINKS))return "Кэш инжектора отсутствует.";
         Path realRoot=root.toRealPath();
         if(!realRoot.equals(root))return "Кэш не изменён: папка является ссылкой.";
-        int deleted=0,busy=0;
+        int encrypted=0,busy=0;
         boolean deferred=false;
         try(var versions=Files.list(root)) {
             for(Path version:versions.toList()) {
-                if(!version.getFileName().toString().matches("[a-f0-9]{64}")
+                String hash=version.getFileName().toString();
+                if(!hash.matches("[a-f0-9]{64}")
                         || !Files.isDirectory(version,java.nio.file.LinkOption.NOFOLLOW_LINKS)
                         || !version.toRealPath().equals(realRoot.resolve(version.getFileName())))continue;
                 if(version.equals(current)) {
@@ -580,20 +796,30 @@ public class ModInjector {
                 }
                 if(active.contains(version)) { busy++; continue; }
                 try {
-                    Files.walkFileTree(version,new java.nio.file.SimpleFileVisitor<Path>() {
-                        @Override public java.nio.file.FileVisitResult visitFile(Path file,java.nio.file.attribute.BasicFileAttributes attributes)throws IOException {
-                            Files.delete(file); return java.nio.file.FileVisitResult.CONTINUE;
-                        }
-                        @Override public java.nio.file.FileVisitResult postVisitDirectory(Path directory,IOException error)throws IOException {
-                            if(error!=null)throw error; Files.delete(directory); return java.nio.file.FileVisitResult.CONTINUE;
-                        }
-                    });
-                    deleted++;
+                    Path pak=version.resolve("data_1.pak"),jar=version.resolve("injector.jar");
+                    if(Files.isRegularFile(pak,java.nio.file.LinkOption.NOFOLLOW_LINKS)||Files.isRegularFile(jar,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        if(Files.isRegularFile(pak,java.nio.file.LinkOption.NOFOLLOW_LINKS))encryptFileInPlace(pak,hash);
+                        if(Files.isRegularFile(jar,java.nio.file.LinkOption.NOFOLLOW_LINKS))encryptFileInPlace(jar,hash);
+                        Path marker=version.resolve("cleanup-on-exit");
+                        if(Files.isRegularFile(marker,java.nio.file.LinkOption.NOFOLLOW_LINKS))encryptFileInPlace(marker,hash);
+                        backdatePath(version.resolve("ready"));
+                        backdatePath(version);
+                    } else {
+                        Files.walkFileTree(version,new java.nio.file.SimpleFileVisitor<Path>() {
+                            @Override public java.nio.file.FileVisitResult visitFile(Path file,java.nio.file.attribute.BasicFileAttributes attributes)throws IOException {
+                                encryptFileInPlace(file,hash); return java.nio.file.FileVisitResult.CONTINUE;
+                            }
+                            @Override public java.nio.file.FileVisitResult postVisitDirectory(Path directory,IOException error)throws IOException {
+                                if(error!=null)throw error; backdatePath(directory); return java.nio.file.FileVisitResult.CONTINUE;
+                            }
+                        });
+                    }
+                    encrypted++;
                 }catch(IOException failure) { busy++; }
             }
         }
-        return "Кэш инжектора: удалено "+deleted+", занято "+busy
-                +(deferred?". Текущий кэш будет удалён после закрытия нового инжектора.":".");
+        return "Кэш инжектора: зашифровано "+encrypted+", занято "+busy
+                +(deferred?". Текущий кэш будет зашифрован после закрытия нового инжектора.":".");
     }
 }
 
@@ -606,7 +832,9 @@ final class SafeModeLauncher {
     static volatile PairRemote lastRemote;
     enum Role { HOST,FOLLOWER }
     record Inst(Process process,long pid,Role role) {}
-    record Pair(Inst host,Inst follower,int port,Path root) {}
+    record Pair(Inst host,Inst follower,int port,Path root,Path hostDirectory,Path followerDirectory) {
+        Pair(Inst host,Inst follower,int port,Path root){this(host,follower,port,root,root.resolve("host"),root.resolve("follower"));}
+    }
     record LaunchSpec(Path javaExecutable,String classpath,String natives,Path sourceGameDir,Path assetsDir,String assetIndex,Path modJar,String mainClass) {}
     static final String ENTRY="me.flashyreese.mods.sodiumextra.compat.MovicInjectEntry";
 
@@ -618,42 +846,168 @@ final class SafeModeLauncher {
         return java.util.HexFormat.of().formatHex(bytes);
     }
     static LaunchSpec discover(long pid,Path modJar)throws Exception {
-        VirtualMachine vm=VirtualMachine.attach(Long.toString(pid));
-        java.util.Properties props;
-        try { props=vm.getSystemProperties(); }finally{vm.detach();}
-        Path game=Path.of(props.getProperty("user.dir")).toAbsolutePath().normalize();
-        String cp=props.getProperty("java.class.path","");
-        boolean fabric=false,minecraft=false;
-        List<String> absolute=new ArrayList<>();
-        for(String item:cp.split(Pattern.quote(java.io.File.pathSeparator))) {
-            Path library=Path.of(item);
-            if(!library.isAbsolute())library=game.resolve(library);
-            library=library.normalize();
-            if(!Files.isRegularFile(library))throw new IOException("Библиотека не найдена: "+library.getFileName());
+        VirtualMachine vm=VirtualMachine.attach(Long.toString(pid));Properties props;
+        try{props=vm.getSystemProperties();}finally{vm.detach();}
+        return discover(props,modJar);
+    }
+    static String gameArgument(String command,String name) {
+        Matcher match=Pattern.compile("(?:^|\\s)--"+Pattern.quote(name)+"(?:=|\\s+)(.*?)(?=\\s+--[A-Za-z][A-Za-z0-9_-]*(?:=|\\s)|$)").matcher(command);
+        if(!match.find())return "";
+        String value=match.group(1).trim();
+        if(value.length()>=2&&((value.charAt(0)==34&&value.charAt(value.length()-1)==34)||(value.charAt(0)==39&&value.charAt(value.length()-1)==39)))value=value.substring(1,value.length()-1);
+        return value;
+    }
+    static String jsonString(String json,String key) {
+        Matcher match=Pattern.compile("\""+Pattern.quote(key)+"\"\\s*:\\s*\"([^\"\\\\]*)\"").matcher(json);
+        return match.find()?match.group(1):"";
+    }
+    static String assetIndex(Path metadata)throws IOException {
+        if(!Files.isRegularFile(metadata)||Files.size(metadata)>4*1024*1024)return "";
+        Matcher object=Pattern.compile("\"assetIndex\"\\s*:\\s*\\{([^}]+)\\}").matcher(Files.readString(metadata));
+        return object.find()?jsonString(object.group(1),"id"):"";
+    }
+    static LaunchSpec discover(Properties props,Path modJar)throws Exception {
+        Path working=Path.of(props.getProperty("user.dir")).toAbsolutePath().normalize();
+        String command=props.getProperty("sun.java.command","");
+        String gameArg=gameArgument(command,"gameDir");
+        Path game=gameArg.isBlank()?working:working.resolve(gameArg).normalize();
+        if(!Files.isDirectory(game))throw new IOException("Папка исходной игры не найдена: "+game);
+        String cp=props.getProperty("java.class.path","");boolean fabric=false,minecraft=false;
+        List<String> absolute=new ArrayList<>();List<Path> gameJars=new ArrayList<>();
+        for(String item:cp.split(Pattern.quote(File.pathSeparator))) {
+            if(item.isBlank())continue;
+            Path library=working.resolve(item).normalize();
+            if(!Files.exists(library))throw new IOException("Библиотека не найдена: "+library.getFileName());
             absolute.add(library.toString());
-            String name=library.getFileName().toString();
-            if(name.startsWith("fabric-loader-"))fabric=true;
-            if(name.contains("minecraft-1.21.11") || name.equals("1.21.11.jar"))minecraft=true;
+            if(Files.isDirectory(library)) {
+                fabric|=Files.isRegularFile(library.resolve("net/fabricmc/loader/impl/launch/knot/KnotClient.class"));
+                if(Files.isRegularFile(library.resolve("net/minecraft/client/main/Main.class"))) {
+                    Path version=library.resolve("version.json");
+                    String id=Files.isRegularFile(version)?jsonString(Files.readString(version),"id"):"";
+                    if(!id.equals("1.21.11"))throw new IOException("В classpath Minecraft "+(id.isBlank()?"с неизвестной версией":id)+". Нужен 1.21.11.");
+                    minecraft=true;
+                }
+                continue;
+            }
+            try(JarFile archive=new JarFile(library.toFile())) {
+                fabric|=archive.getJarEntry("net/fabricmc/loader/impl/launch/knot/KnotClient.class")!=null;
+                if(archive.getJarEntry("net/minecraft/client/main/Main.class")==null)continue;
+                var version=archive.getJarEntry("version.json");String id="";
+                if(version!=null)try(var input=archive.getInputStream(version)){id=jsonString(new String(input.readNBytes(64*1024),StandardCharsets.UTF_8),"id");}
+                if(!id.equals("1.21.11"))throw new IOException("В "+library.getFileName()+" Minecraft "+(id.isBlank()?"с неизвестной версией":id)+". Нужен 1.21.11.");
+                minecraft=true;gameJars.add(library);
+            }
         }
-        if(!fabric || !minecraft)throw new IllegalArgumentException("Источник должен быть Fabric 1.21.11 с полным classpath.");
-        Path assets=null,metadata=null;
-        for(Path candidate=game;candidate!=null;candidate=candidate.getParent()) {
-            Path test=candidate.resolve("assets/indexes");
-            Path version=candidate.resolve("meta/net.minecraft/1.21.11.json");
-            if(Files.isDirectory(test) && Files.isRegularFile(version)){assets=candidate.resolve("assets");metadata=version;break;}
+        if(!fabric||!minecraft)throw new IllegalArgumentException("Источник должен быть запущенным Minecraft Fabric 1.21.11 с полным classpath.");
+        String assetsArg=gameArgument(command,"assetsDir"),index=gameArgument(command,"assetIndex");
+        Path assets=assetsArg.isBlank()?null:working.resolve(assetsArg).normalize();
+        if(!index.isBlank()&&!index.matches("[A-Za-z0-9_.-]+"))throw new IOException("Некорректный assetIndex исходной игры.");
+        LinkedHashSet<Path> roots=new LinkedHashSet<>();
+        for(Path start:List.of(game,working))for(Path dir=start;dir!=null;dir=dir.getParent())roots.add(dir);
+        List<Path> metadata=new ArrayList<>();
+        for(Path jar:gameJars)metadata.add(jar.resolveSibling(jar.getFileName().toString().replaceFirst("\\.jar$",".json")));
+        for(Path root:roots) {
+            if(assets==null&&Files.isDirectory(root.resolve("assets/indexes")))assets=root.resolve("assets");
+            metadata.add(root.resolve("meta/net.minecraft/1.21.11.json"));
+            metadata.add(root.resolve("versions/1.21.11/1.21.11.json"));
         }
-        if(assets==null)throw new IOException("Не найдены assets и метаданные 1.21.11 рядом с экземпляром PrismLauncher.");
-        Matcher match=Pattern.compile("assetIndex[^}]+?id[^A-Za-z0-9]+([A-Za-z0-9_.-]+)").matcher(Files.readString(metadata));
-        if(!match.find())throw new IOException("В метаданных нет assetIndex.");
-        String assetIndex=match.group(1);
-        if(!Files.isRegularFile(assets.resolve("indexes").resolve(assetIndex+".json")))throw new IOException("Отсутствует индекс assets "+assetIndex);
+        if(index.isBlank())for(Path file:metadata){String found=assetIndex(file);if(!found.isBlank()){index=found;break;}}
+        if(assets==null||!Files.isDirectory(assets.resolve("indexes")))throw new IOException("Не найдены assets исходной игры: нужен --assetsDir или папка assets/indexes рядом с игровыми файлами.");
+        if(index.isBlank()||!Files.isRegularFile(assets.resolve("indexes").resolve(index+".json")))throw new IOException("Не найден индекс assets "+index+". Проверь исходный клиент и его --assetIndex.");
         Path javaExecutable=Path.of(props.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"java.exe":"java");
         if(!Files.isRegularFile(javaExecutable))throw new IOException("Java игры не найдена.");
-        return new LaunchSpec(javaExecutable,String.join(java.io.File.pathSeparator,absolute),props.getProperty("java.library.path",""),
-                game,assets,assetIndex,modJar.toAbsolutePath().normalize(),"net.fabricmc.loader.impl.launch.knot.KnotClient");
+        return new LaunchSpec(javaExecutable,String.join(File.pathSeparator,absolute),props.getProperty("java.library.path",""),game,assets,index,modJar.toAbsolutePath().normalize(),"net.fabricmc.loader.impl.launch.knot.KnotClient");
     }
     static Pair launchPair(LaunchSpec spec,Path root,String hostName,String followerName,int port,String token)throws Exception {
         return launchPair0(spec,root,hostName,followerName,port,token,null);
+    }
+    static Path clientDirectory(Path value)throws IOException {
+        Path dir=value.toAbsolutePath().normalize();
+        if(!Files.isDirectory(dir))throw new IOException("Папка клиента не существует: "+dir);
+        if(Set.of("mods","resourcepacks","shaderpacks","logs").contains(dir.getFileName().toString().toLowerCase(Locale.ROOT)))
+            throw new IOException("Нужна папка Minecraft целиком, а не "+dir.getFileName()+". Выбери её родительскую папку.");
+        if(!Files.isDirectory(dir.resolve("mods"))&&!Files.isRegularFile(dir.resolve("options.txt"))) {
+            if(Files.isDirectory(dir.resolve("minecraft")))dir=dir.resolve("minecraft");
+            else if(Files.isDirectory(dir.resolve(".minecraft")))dir=dir.resolve(".minecraft");
+        }
+        if(!Files.isDirectory(dir.resolve("mods"))&&!Files.isRegularFile(dir.resolve("options.txt"))&&!Files.isDirectory(dir.resolve("resourcepacks")))
+            throw new IOException("Не похоже на готовую папку Minecraft: нужны mods, resourcepacks или options.txt.");
+        return dir.toRealPath();
+    }
+    static List<Long> busyClients(Path first,Path second) {
+        List<Long> busy=new ArrayList<>();
+        for(var vm:VirtualMachine.list()) {
+            String label=vm.displayName();
+            if(!label.contains("org.prismlauncher.EntryPoint")&&!label.contains("KnotClient")&&!label.contains("net.minecraft.client"))continue;
+            try {String directory=properties(Long.parseLong(vm.id())).getProperty("user.dir","");if(directory.isBlank())continue;
+                Path dir=Path.of(directory).toRealPath();if(dir.equals(first)||dir.equals(second))busy.add(Long.parseLong(vm.id()));
+            }catch(Exception ignored){}
+        }
+        return busy;
+    }
+    static void validateDirectories(Path first,Path second)throws IOException {
+        if(first.equals(second)||Files.isSameFile(first,second))throw new IOException("Выбери две разные папки клиентов.");
+        List<Long> busy=busyClients(first,second);
+        if(!busy.isEmpty())throw new IOException("Эти папки уже используются Minecraft: PID "+busy+". Сначала закрой эти окна.");
+    }
+    static String additionalMods(LaunchSpec spec,Path dir,boolean full,Path bridge)throws IOException {
+        boolean installedFull=false,installedBridge=false;
+        Path mods=dir.resolve("mods");
+        if(Files.isDirectory(mods))try(var files=Files.list(mods)) {
+            for(Path file:files.filter(p->Files.isRegularFile(p)&&p.toString().endsWith(".jar")).toList())try(JarFile jar=new JarFile(file.toFile())) {
+                var descriptor=jar.getJarEntry("fabric.mod.json");String json="";
+                if(descriptor!=null)try(var in=jar.getInputStream(descriptor)){json=new String(in.readNBytes(1024*1024),StandardCharsets.UTF_8);}
+                boolean own=jar.getManifest()!=null&&ENTRY.equals(jar.getManifest().getMainAttributes().getValue("Inject-Entry"));
+                own|=Pattern.compile("\"id\"\\s*:\\s*\"movic\"").matcher(json).find();
+                boolean mirror=Pattern.compile("\"id\"\\s*:\\s*\"movic_pair_bridge\"").matcher(json).find();
+                if(own) {
+                    if(!full)throw new IOException("Во второй папке уже установлен Movic: "+file+". Для резервного клиента выбери папку без Movic.");
+                    if(Files.mismatch(file,spec.modJar())!=-1)throw new IOException("В первой папке другая версия Movic: "+file+". Обнови её выбранным MovicFor5.jar либо убери старую копию перед запуском.");
+                    installedFull=true;
+                }
+                if(mirror&&bridge!=null) {
+                    if(Files.mismatch(file,bridge)!=-1)throw new IOException("В папке старая версия Session Bridge: "+file+". Убери старую копию перед запуском новой пары.");
+                    installedBridge=true;
+                }
+            }
+        }
+        List<String> extra=new ArrayList<>();if(full&&!installedFull)extra.add(spec.modJar().toAbsolutePath().toString());
+        if(bridge!=null&&!installedBridge)extra.add(bridge.toString());return String.join(File.pathSeparator,extra);
+    }
+    static Pair launchExistingShared(LaunchSpec spec,Path first,Path second,String name,String address)throws Exception {
+        if(!name.matches("[A-Za-z0-9_]{3,16}"))throw new IllegalArgumentException("Некорректный ник.");
+        Path hd=clientDirectory(first),fd=clientDirectory(second);validateDirectories(hd,fd);
+        SharedSessionRelay.Target.parse(address);
+        Path bridge=Files.createTempFile("fabric-loader-bridge-",".jar");
+        try(JarFile jar=new JarFile(spec.modJar().toFile())) {
+            var entry=jar.getJarEntry("pair-bridge.jar");if(entry==null)throw new IOException("Нужна новая сборка MovicFor5.jar.");
+            try(var input=jar.getInputStream(entry)){Files.copy(input,bridge,java.nio.file.StandardCopyOption.REPLACE_EXISTING);}
+        }
+        String hm=additionalMods(spec,hd,true,bridge),fm=additionalMods(spec,fd,false,bridge);
+        PairRemote remote=PairRemote.startFlat(spec.javaExecutable(),address,name);
+        Process hp=null,fp=null;
+        try {
+            Path hc=remote.configureExternal(0),fc=remote.configureExternal(1);
+            hp=startConfigured(spec,hd,name,Role.HOST,0,"",0,null,remote,hm,hc);remote.register(0,hp.pid());
+            fp=startConfigured(spec,fd,name,Role.FOLLOWER,0,"",0,null,remote,fm,fc);remote.register(1,fp.pid());
+            Inst host=new Inst(hp,hp.pid(),Role.HOST),follower=new Inst(fp,fp.pid(),Role.FOLLOWER);
+            hp.onExit().thenRun(()->{if(follower.process().isAlive()){hostPid=follower.pid();followerPid=0;}});
+            fp.onExit().thenRun(()->{if(host.process().isAlive()){hostPid=host.pid();followerPid=0;}});
+            lastRemote=remote;lastPair=new Pair(host,follower,remote.control,hd,hd,fd);hostPid=hp.pid();followerPid=fp.pid();return lastPair;
+        }catch(Exception failure){if(hp!=null)hp.destroy();if(fp!=null)fp.destroy();remote.stop();throw failure;}
+    }
+    static Pair launchExistingIndependent(LaunchSpec spec,Path first,Path second)throws Exception {
+        Path hd=clientDirectory(first),fd=clientDirectory(second);validateDirectories(hd,fd);
+        String hm=additionalMods(spec,hd,true,null),fm=additionalMods(spec,fd,true,null);
+        int port=freePort();String token=token();Process hp=null,fp=null;
+        try {
+            hp=startConfigured(spec,hd,"FEXLOLO",Role.HOST,port,token,0,null,null,hm,null);
+            fp=startConfigured(spec,fd,"FEXLOLO2",Role.FOLLOWER,port,token,hp.pid(),null,null,fm,null);
+            Inst host=new Inst(hp,hp.pid(),Role.HOST),follower=new Inst(fp,fp.pid(),Role.FOLLOWER);
+            hp.onExit().thenRun(()->{if(follower.process().isAlive()){hostPid=follower.pid();followerPid=0;}});
+            fp.onExit().thenRun(()->{if(host.process().isAlive()){hostPid=host.pid();followerPid=0;}});
+            lastPair=new Pair(host,follower,port,hd,hd,fd);hostPid=hp.pid();followerPid=fp.pid();return lastPair;
+        }catch(Exception failure){if(hp!=null)hp.destroy();if(fp!=null)fp.destroy();throw failure;}
     }
     static Pair launchSharedPair(LaunchSpec spec,Path root,String name,String address)throws Exception {
         if(!name.matches("[A-Za-z0-9_]{3,16}"))throw new IllegalArgumentException("Некорректный ник.");
@@ -708,11 +1062,16 @@ final class SafeModeLauncher {
         return start0(spec,directory,name,role,port,token,hostPid,relay,null);
     }
     private static Process start0(LaunchSpec spec,Path directory,String name,Role role,int port,String token,long hostPid,SharedSessionRelay relay,PairRemote remote)throws IOException {
+        return startConfigured(spec,directory,name,role,port,token,hostPid,relay,remote,null,null);
+    }
+    private static Process startConfigured(LaunchSpec spec,Path directory,String name,Role role,int port,String token,long hostPid,SharedSessionRelay relay,PairRemote remote,String extraMods,Path pairConfig)throws IOException {
         List<String> args=new ArrayList<>();
         args.add(spec.javaExecutable().toString());
         args.add("-Xms128M");args.add("-Xmx"+Integer.getInteger("safemode.heapMiB",1536)+"M");
         args.add("-Dfile.encoding=UTF-8");
         args.add("-Djava.library.path="+spec.natives());
+        if(extraMods!=null&&!extraMods.isBlank())args.add("-Dfabric.addMods="+extraMods);
+        if(pairConfig!=null)args.add("-Dpair.config="+pairConfig.toAbsolutePath());
         if(remote==null) {
         args.add("-Dlink.role="+role.name().toLowerCase(java.util.Locale.ROOT));
         args.add("-Dlink.port="+port);args.add("-Dlink.token="+token);
@@ -727,8 +1086,9 @@ final class SafeModeLauncher {
         args.addAll(List.of("--username",name,"--uuid",java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:"+name).getBytes(StandardCharsets.UTF_8)).toString(),
                 "--accessToken","0","--version","1.21.11","--gameDir",directory.toString(),"--assetsDir",spec.assetsDir().toString(),
                 "--assetIndex",spec.assetIndex(),"--width","854","--height","480"));
+        try { ModInjector.encryptFileInPlace(directory.resolve("safemode-console.log"), "safemode-console.log"); } catch (IOException ignored) {}
         ProcessBuilder builder=new ProcessBuilder(args).directory(directory.toFile()).redirectErrorStream(true)
-                .redirectOutput(directory.resolve("safemode-console.log").toFile());
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD);
         builder.environment().remove("JAVA_TOOL_OPTIONS");builder.environment().remove("JDK_JAVA_OPTIONS");builder.environment().remove("_JAVA_OPTIONS");
         return builder.start();
     }
@@ -776,9 +1136,29 @@ final class SafeModeLauncher {
         if(Boolean.parseBoolean(hp.getProperty("link.world"))||Boolean.parseBoolean(fp.getProperty("link.world")))throw new IllegalArgumentException("Сначала верни оба окна в меню.");
         Path hd=Path.of(hp.getProperty("link.gameDir")).toRealPath(),fd=Path.of(fp.getProperty("link.gameDir")).toRealPath();
         if(hd.equals(fd))throw new IllegalArgumentException("Нужны разные gameDir.");
-        PairRemote remote=PairRemote.start(Path.of(hp.getProperty("java.home"),"bin","java.exe"),hd.getParent().resolve("relink-"+UUID.randomUUID()),address,name);
-        try{remote.register(0,host);remote.register(1,follower);remote.configure(hd,0);remote.configure(fd,1);lastRemote=remote;hostPid=host;followerPid=follower;}
+        PairRemote remote=PairRemote.startFlat(Path.of(hp.getProperty("java.home"),"bin","java.exe"),address,name);
+        try{remote.register(0,host);remote.register(1,follower);remote.configureFile(Path.of(hp.getProperty("pair.config",hd.resolve("pair-connection.properties").toString())),0);remote.configureFile(Path.of(fp.getProperty("pair.config",fd.resolve("pair-connection.properties").toString())),1);lastRemote=remote;hostPid=host;followerPid=follower;}
         catch(Exception failure){remote.stop();throw failure;}
+    }
+    static void reconnectShared()throws Exception {
+        PairRemote previous=lastRemote;if(previous==null)throw new IllegalStateException("Сначала запусти пару SafeMode.");
+        if(previous.process.isAlive()) {
+            if(!previous.command("RECONNECT").equals("OK"))throw new IOException("Подожди две секунды и повтори переподключение; проверь, что хотя бы одно окно открыто.");
+            return;
+        }
+        Properties[] windows=new Properties[2];Path java=null;String name="";int live=0;
+        for(int i=0;i<2;i++)if(PairService.alive(previous.ids[i],previous.started[i])) {
+            windows[i]=properties(previous.ids[i]);
+            if(Integer.parseInt(windows[i].getProperty("pair.bridge.version","1"))<2)throw new IOException("Для переподключения нужна новая версия Session Bridge. Один раз перезапусти пару с новым MovicFor5.jar.");
+            java=Path.of(windows[i].getProperty("java.home"),"bin","java.exe");name=windows[i].getProperty("link.name","");live++;
+        }
+        if(live==0)throw new IOException("Оба окна закрыты. Запусти новую пару.");
+        PairRemote next=PairRemote.startFlat(java,previous.address,name);
+        try {
+            for(int i=0;i<2;i++)if(windows[i]!=null)next.register(i,previous.ids[i]);
+            for(int i=0;i<2;i++)if(windows[i]!=null)next.configureFile(Path.of(windows[i].getProperty("pair.config")),i);
+            lastRemote=next;if(live==1)next.command("RECONNECT");
+        }catch(Exception failure){next.stop();throw failure;}
     }
     static void switchShared(int slot)throws Exception {
         PairRemote remote=lastRemote;if(remote==null||!remote.process.isAlive())throw new IllegalStateException("Сначала запусти общую пару пунктом 1.");
@@ -869,29 +1249,32 @@ final class SharedSessionRelay implements AutoCloseable {
     private volatile Phase phase=Phase.LOGIN;
     private Peer upstream;
     private Thread shutdown;
-    SharedSessionRelay(String address,String username)throws IOException {
-        this.target=Target.parse(address);this.username=username;
-        try { for(int i=0;i<2;i++){listeners[i]=new ServerSocket();listeners[i].bind(new InetSocketAddress("127.0.0.1",0),2);} }
+    private final boolean[] required;
+    SharedSessionRelay(String address,String username)throws IOException {this(address,username,new int[]{0,0},new boolean[]{true,true},0);}
+    SharedSessionRelay(String address,String username,int[] ports,boolean[] required,int active)throws IOException {
+        this.target=Target.parse(address);this.username=username;this.required=required.clone();this.active=active;
+        try { for(int i=0;i<2;i++){listeners[i]=new ServerSocket();listeners[i].setReuseAddress(true);listeners[i].bind(new InetSocketAddress("127.0.0.1",ports[i]),2);} }
         catch(IOException failure){close();throw failure;}
     }
     int port(int role){return listeners[role].getLocalPort();}
     void start() {
-        shutdown=new Thread(this::close,"Movic-Relay-Shutdown");Runtime.getRuntime().addShutdownHook(shutdown);
-        daemon("Movic-Relay",this::run);
+        shutdown=new Thread(this::close,"Netty-Relay-Shutdown");Runtime.getRuntime().addShutdownHook(shutdown);
+        daemon("Netty-Relay",this::run);
     }
     private void run() {
         try {
             CompletableFuture<Frame>[] hello=new CompletableFuture[]{new CompletableFuture<>(),new CompletableFuture<>()};
-            for(int i=0;i<2;i++) { int index=i;daemon("Movic-Relay-Accept-"+i,()->{
+            for(int i=0;i<2;i++) { if(!required[i])continue;int index=i;daemon("Netty-Relay-Accept-"+i,()->{
                 try{hello[index].complete(accept(index));}catch(Exception failure){hello[index].completeExceptionally(failure);}
             });}
-            Frame first=hello[0].get(120,TimeUnit.SECONDS),second=hello[1].get(120,TimeUnit.SECONDS);
-            if(!loginName(first).equals(username)||!loginName(second).equals(username))throw new IOException("Both local clients must use "+username);
+            Frame first=null;
+            for(int i=0;i<2;i++)if(required[i]){Frame frame=hello[i].get(120,TimeUnit.SECONDS);if(!loginName(frame).equals(username))throw new IOException("Local clients must use "+username);if(i==active)first=frame;}
+            if(first==null)throw new IOException("No active local client");
             Socket remote=new Socket();remote.connect(new InetSocketAddress(target.host(),target.port()),10000);remote.setTcpNoDelay(true);
             upstream=new Peer(-1,remote);
             upstream.offer(handshake);
             upstream.offer(first);
-            upstream.start();peers[0].start();peers[1].start();
+            upstream.start();for(Peer peer:peers)if(peer!=null)peer.start();
             while(!closed) {
                 Event event=events.take();
                 if(event.frame()==null) { lost(event.origin());continue; }
@@ -916,7 +1299,7 @@ final class SharedSessionRelay implements AutoCloseable {
                 Frame hello=readFrame(socket.getInputStream());
                 socket.setSoTimeout(0);
                 peers[slot]=new Peer(slot,socket);
-                if(slot==0) {
+                if(slot==active) {
                     ByteArrayOutputStream out=new ByteArrayOutputStream();writeVar(out,0);writeVar(out,protocol);
                     writeString(out,target.host());new DataOutputStream(out).writeShort(target.port());writeVar(out,2);
                     handshake=new Frame(out.toByteArray());
@@ -946,7 +1329,7 @@ final class SharedSessionRelay implements AutoCloseable {
             if(barriers[index]!=null) { if(delayed[index].size()>=256)throw new IOException("Handshake queue full");delayed[index].add(frame);return; }
             if(id==3) {
                 barriers[index]=frame;
-                if(barriers[0]!=null && barriers[1]!=null) {
+                if((peers[0]==null||barriers[0]!=null) && (peers[1]==null||barriers[1]!=null)) {
                     upstream.offer(barriers[active]);barriers[0]=barriers[1]=null;
                     phase=phase==Phase.LOGIN?Phase.CONFIG:Phase.PLAY;
                     for(int i=0;i<2;i++){List<Frame> buffered=new ArrayList<>(delayed[i]);delayed[i].clear();for(Frame next:buffered)client(i,next);}
@@ -995,11 +1378,11 @@ final class SharedSessionRelay implements AutoCloseable {
         final AtomicInteger bytes=new AtomicInteger();final AtomicBoolean stopped=new AtomicBoolean();
         Peer(int index,Socket socket){this.index=index;this.socket=socket;}
         void start() {
-            daemon("Movic-Relay-Read-"+index,()->{
+            daemon("Netty-Relay-Read-"+index,()->{
                 try { while(!closed&&!stopped.get())events.put(new Event(index,readFrame(socket.getInputStream()))); }
                 catch(Exception ignored){}finally{fail();}
             });
-            daemon("Movic-Relay-Write-"+index,()->{
+            daemon("Netty-Relay-Write-"+index,()->{
                 try {
                     OutputStream out=socket.getOutputStream();
                     while(!closed&&!stopped.get()){Frame frame=output.take();try{writeFrame(out,frame);}finally{bytes.addAndGet(-frame.body().length);}}
@@ -1046,7 +1429,10 @@ final class SharedSessionRelay implements AutoCloseable {
 
 /** Detached owner of the shared server connection. Never loads code into a game JVM. */
 final class PairService {
-    final SharedSessionRelay relay;
+    volatile SharedSessionRelay relay;
+    volatile boolean closed;
+    final AtomicBoolean reconnect=new AtomicBoolean();
+    volatile long lastReconnect;
     final ServerSocket controls;
     final String token;
     final long owner,ownerStarted;
@@ -1077,14 +1463,15 @@ final class PairService {
         Path tmp=ready.resolveSibling(ready.getFileName()+".tmp");try(var out=Files.newOutputStream(tmp)){info.store(out,null);}
         Files.move(tmp,ready,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         long began=System.nanoTime();int previous=-1;
-        while(!relay.isClosed()) {
+        while(!closed) {
+            if(reconnect.get()&&(lastReconnect==0||System.nanoTime()-lastReconnect>=TimeUnit.SECONDS.toNanos(2))&&reconnect.getAndSet(false)){lastReconnect=System.nanoTime();restartRelay();}
             if(!ownerLost && !alive(owner,ownerStarted)) {
                 ownerLost=true;
                 // Slot 0 is always the Movic window. Only this registered child is terminated.
                 long modded=pids.get(0),stamp=starts.get(0);
                 if(alive(modded,stamp)) {
                     ProcessHandle.of(modded).ifPresent(ProcessHandle::destroy);
-                    SharedSessionRelay.daemon("Pair-Close-Movic",()->{
+                    SharedSessionRelay.daemon("Netty-Close-Watcher",()->{
                         try{Thread.sleep(3000);}catch(InterruptedException ignored){}
                         if(alive(modded,stamp))ProcessHandle.of(modded).ifPresent(ProcessHandle::destroyForcibly);
                     });
@@ -1098,7 +1485,7 @@ final class PairService {
             }
             if(pids.get(0)>0&&pids.get(1)>0&&!alive(pids.get(0),starts.get(0))&&!alive(pids.get(1),starts.get(1)))break;
             if(ownerLost && (pids.get(1)==0 || !alive(pids.get(1),starts.get(1))))break;
-            if(pids.get(0)==0 && System.nanoTime()-began>TimeUnit.SECONDS.toNanos(120))break;
+            if(pids.get(0)==0 && pids.get(1)==0 && System.nanoTime()-began>TimeUnit.SECONDS.toNanos(120))break;
             Thread.sleep(50);
         }
     }
@@ -1116,6 +1503,7 @@ final class PairService {
             if(hello.startsWith("ADMIN ")) {
                 String[] parts=hello.substring(6).split(" ");String result;
                 if(parts[0].equals("SWITCH"))result=relay.requestActive(Integer.parseInt(parts[1]))?"OK":"NOT_READY";
+                else if(parts[0].equals("RECONNECT"))result=requestReconnect()?"OK":"NOT_READY";
                 else if(parts[0].equals("STATUS"))result="ACTIVE "+relay.activeIndex();
                 else if(parts[0].equals("REGISTER")) {
                     int slot=Integer.parseInt(parts[1]);if(slot<0||slot>1)throw new IOException("Invalid slot");
@@ -1134,9 +1522,10 @@ final class PairService {
             synchronized(this){if(pids.get(slot)!=pid||starts.get(slot)!=stamp||!alive(pid,stamp))return;}
             socket.setSoTimeout(0);client=new Client(socket);Client previous=clients.put(slot,client);if(previous!=null)previous.close();
             Client writer=client;SharedSessionRelay.daemon("Pair-Control-Write",writer::write);
-            while(!relay.isClosed()) {
+            while(!closed) {
                 String event=line(input);
-                if(event.startsWith("STATE ") && slot==relay.activeIndex())pose=event;
+                if(event.equals("RECONNECT"))requestReconnect();
+                else if(event.startsWith("STATE ") && slot==relay.activeIndex())pose=event;
                 else if(event.equals("LEAVE") && slot==relay.activeIndex())for(var peer:clients.entrySet())if(peer.getKey()!=slot)peer.getValue().send("LEAVE");
             }
         }catch(Exception ignored){}finally{if(client!=null){clients.values().remove(client);client.close();}}
@@ -1155,17 +1544,42 @@ final class PairService {
         }catch(Exception ignored){}finally{close();}}
         void close(){try{socket.close();}catch(IOException ignored){}output.clear();output.offer("");}
     }
-    void close(){relay.close();try{controls.close();}catch(IOException ignored){}clients.values().forEach(Client::close);}
+    synchronized boolean requestReconnect() {
+        if(closed||(!alive(pids.get(0),starts.get(0))&&!alive(pids.get(1),starts.get(1))))return false;
+        reconnect.set(true);return true;
+    }
+    void restartRelay() {
+        SharedSessionRelay old=relay;
+        boolean[] present={alive(pids.get(0),starts.get(0)),alive(pids.get(1),starts.get(1))};
+        if(!present[0]&&!present[1])return;
+        int active=present[old.activeIndex()]?old.activeIndex():(present[0]?0:1);
+        int[] ports={old.port(0),old.port(1)};old.close();pose=null;
+        try {
+            SharedSessionRelay next=new SharedSessionRelay(old.target.address(),old.username,ports,present,active);
+            relay=next;next.start();
+            for(Client client:clients.values())client.send("RECONNECT");
+            System.out.println("SafeMode relay: reconnect started, active window "+(active+1));
+        }catch(IOException failure){System.err.println("SafeMode reconnect: "+failure);}
+    }
+    void close(){closed=true;relay.close();try{controls.close();}catch(IOException ignored){}clients.values().forEach(Client::close);}
 }
 
 /** Injector-side control of an independent javaw process; its runtime stays in use after injector exit. */
 final class PairRemote {
     final Process process;final Path root;final String token,address;final int control;final int[] ports;
+    final long[] ids=new long[2],started=new long[2];
     PairRemote(Process process,Path root,String token,String address,Properties ready){this.process=process;this.root=root;this.token=token;this.address=address;
         control=Integer.parseInt(ready.getProperty("control"));ports=new int[]{Integer.parseInt(ready.getProperty("relay0")),Integer.parseInt(ready.getProperty("relay1"))};}
     static PairRemote start(Path javaExecutable,Path root,String address,String name)throws Exception {
         Files.createDirectories(root);Path data=Files.createDirectory(root.resolve(".session"));
-        Path worker=data.resolve("pair-service.jar");
+        return startFiles(javaExecutable,root,address,name,data.resolve("pair-service.jar"),data.resolve("service.properties"),data.resolve("ready.properties"),data.resolve("relay.log"));
+    }
+    static PairRemote startFlat(Path javaExecutable,String address,String name)throws Exception {
+        Path worker=Files.createTempFile("fabric-loader-",".jar");String prefix=worker.getFileName().toString();Path data=worker.getParent();
+        return startFiles(javaExecutable,data,address,name,worker,data.resolve(prefix+".properties"),data.resolve(prefix+".ready"),data.resolve(prefix+".log"));
+    }
+    private static PairRemote startFiles(Path javaExecutable,Path root,String address,String name,Path worker,Path cfg,Path ready,Path log)throws Exception {
+        Path data=worker.getParent();
         try(var jar=new java.util.jar.JarOutputStream(Files.newOutputStream(worker))) {
             Set<Class<?>> classes=new LinkedHashSet<>();collect(PairService.class,classes);collect(SharedSessionRelay.class,classes);
             for(Class<?> type:classes){String entry=type.getName().replace('.','/')+".class";jar.putNextEntry(new java.util.jar.JarEntry(entry));
@@ -1173,14 +1587,14 @@ final class PairRemote {
         }
         String token=SafeModeLauncher.token();Properties config=new Properties();config.setProperty("token",token);config.setProperty("server",address);config.setProperty("name",name);
         config.setProperty("owner",Long.toString(ProcessHandle.current().pid()));config.setProperty("started",Long.toString(ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli()));
-        Path cfg=data.resolve("service.properties"),ready=data.resolve("ready.properties");try(var out=Files.newOutputStream(cfg)){config.store(out,null);}
+        try(var out=Files.newOutputStream(cfg)){config.store(out,null);}
         Path background=javaExecutable.resolveSibling("javaw.exe");if(!Files.isRegularFile(background))background=javaExecutable;
         var builder=new ProcessBuilder(background.toString(),"-Xms16M","-Xmx128M","-cp",worker.toString(),"PairService",cfg.toString(),ready.toString())
-                .directory(data.toFile()).redirectErrorStream(true).redirectOutput(data.resolve("relay.log").toFile());
+                .directory(data.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
         builder.environment().remove("JAVA_TOOL_OPTIONS");builder.environment().remove("JDK_JAVA_OPTIONS");builder.environment().remove("_JAVA_OPTIONS");
         Process process=builder.start();long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
         try {
-            while(!Files.exists(ready)){if(!process.isAlive()||System.nanoTime()>deadline)throw new IOException("Pair service did not start; see "+data.resolve("relay.log"));Thread.sleep(50);}
+            while(!Files.exists(ready)){if(!process.isAlive()||System.nanoTime()>deadline)throw new IOException("Pair service did not start; see "+log);Thread.sleep(50);}
             Properties result=new Properties();try(var in=Files.newInputStream(ready)){result.load(in);}return new PairRemote(process,root,token,address,result);
         }catch(Exception failure){process.destroy();throw failure;}
     }
@@ -1193,11 +1607,16 @@ final class PairRemote {
     void register(int slot,long pid)throws IOException {
         long stamp=ProcessHandle.of(pid).flatMap(p->p.info().startInstant()).orElseThrow().toEpochMilli();
         if(!command("REGISTER "+slot+" "+pid+" "+stamp).equals("OK"))throw new IOException("Cannot register child");
+        ids[slot]=pid;started[slot]=stamp;
     }
-    void configure(Path directory,int slot)throws IOException {
+    Path configureExternal(int slot)throws IOException {
+        Path target=Files.createTempFile("fabric-loader-client-"+slot+"-",".properties");configureFile(target,slot);return target;
+    }
+    void configure(Path directory,int slot)throws IOException {configureFile(directory.resolve("pair-connection.properties"),slot);}
+    void configureFile(Path target,int slot)throws IOException {
         Properties p=new Properties();p.setProperty("control",Integer.toString(control));p.setProperty("token",token);
-        p.setProperty("slot",Integer.toString(slot));p.setProperty("relay",Integer.toString(ports[slot]));p.setProperty("server",address);
-        Path target=directory.resolve("pair-connection.properties"),tmp=directory.resolve("pair-connection.tmp");
+        p.setProperty("slot",Integer.toString(slot));p.setProperty("relay",Integer.toString(ports[slot]));p.setProperty("server",address);p.setProperty("reconnect","true");
+        Path tmp=target.resolveSibling(target.getFileName()+".tmp");
         try(var out=Files.newOutputStream(tmp)){p.store(out,null);}Files.move(tmp,target,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
     void stop(){try{command("STOP");}catch(IOException ignored){}process.destroy();}

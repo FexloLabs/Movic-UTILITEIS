@@ -15,18 +15,22 @@ public final class PanicController {
     public static void activate(MinecraftClient client) {
         if (active) return;
         active = true;
+        AutoSwapFeature.cancel(client);
+        TestAura.INSTANCE.stop();
+        TestAura2.INSTANCE.stop();
+        TestSilentAura.INSTANCE.stop();
         SafeModeFeature.stop(false);
         UtilityFeatures.stop(client);
         NoDelayFeature.release(client);
         LavaVisibilityFeature.detach();
         TargetEspFeature.clearForPanic();
         AncientDebrisScanner.shutdownForPanic();
+        XRayFeature.shutdownForPanic();
         FeatureProfileStorage.shutdownForPanic();
         FeatureConfiguration.shutdownForPanic();
         CombatAutomationController.resetAssist();
         if (client != null && client.currentScreen instanceof FeatureMenuScreen) {
             client.setScreen(null);
         }
-        PlayerEspFeature.detach();
     }
 }

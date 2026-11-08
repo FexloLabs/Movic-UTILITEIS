@@ -49,7 +49,8 @@ public class FeatureConfiguration {
         AUTO_PVE,
         HUD,
         CAMOUFLAGE,
-        FRIENDS;
+        FRIENDS,
+        TEST;
 
         public String getDisplayName() {
             return switch (this) {
@@ -60,6 +61,7 @@ public class FeatureConfiguration {
                 case HUD -> EncryptedStrings.CAT_HUD();
                 case CAMOUFLAGE -> EncryptedStrings.CAT_CAMO();
                 case FRIENDS -> "Friends";
+                case TEST -> "TEST";
             };
         }
     }
@@ -164,20 +166,33 @@ public class FeatureConfiguration {
             return switch (id) {
                 case FeatureIds.ANCIENT_DEBRIS -> EncryptedStrings.MOD_FT();
                 case FeatureIds.HIDE_LAVA -> EncryptedStrings.MOD_LAVA();
-                case FeatureIds.TRIGGER_BOT -> "ТриггерБот";
+                case FeatureIds.TRIGGER_BOT -> "Trigger Shot";
+                case FeatureIds.TEST_AURA -> "TestAura";
+                case FeatureIds.TEST_AURA_2 -> "AuraFarm";
+                case FeatureIds.TEST_SILENT_AURA -> "TestSilentAura";
+                case FeatureIds.SPIN_BOT -> "SpinBot";
+                case FeatureIds.XRAY -> "XRay";
                 case FeatureIds.TARGET_ESP -> EncryptedStrings.MOD_TARGET_ESP();
                 case FeatureIds.AIM_ASSIST -> EncryptedStrings.MOD_AIM_ASSIST();
                 case FeatureIds.INVISIBLE_ENTITY_VISIBILITY -> EncryptedStrings.MOD_INVISIBLE_SEE();
                 case FeatureIds.PLAYER_DIRECTION_INDICATOR -> EncryptedStrings.MOD_ARROW();
                 case FeatureIds.WATERMARK -> "Watermark";
                 case FeatureIds.TARGET_HUD -> "Target HUD";
-                case FeatureIds.WARDEN_ESP -> EncryptedStrings.MOD_WARDEN_ESP();
                 case FeatureIds.AUCTION_HELPER -> "Auction Helper";
                 case FeatureIds.NO_DELAY -> "NoDelay";
-                case FeatureIds.PLAYER_ESP -> "Player ESP";
+                case FeatureIds.AUTO_SPRINT -> "AutoSprint";
+                case FeatureIds.AUTO_TOTEM -> "AutoTotem";
+                case FeatureIds.ARMOR_ALERT -> "Armor Alert";
+                case FeatureIds.CHINA_HAT -> "China Hat";
+                case FeatureIds.GUI_WALK -> "GuiWalk";
+                case FeatureIds.ITEM_PHYSICS -> "ItemPhysics";
+                case FeatureIds.JUMP_CIRCLES -> "JumpCircles";
+                case FeatureIds.TRAILS -> "Trails";
+                case FeatureIds.NO_OVERLAY -> "NoOverlay";
+                case FeatureIds.WEX_ESP -> "ESP";
                 case FeatureIds.SAFE_WALK -> "SafeWalk";
                 case FeatureIds.NAME_TAGS -> "NameTags";
-                case FeatureIds.STORAGE_ESP -> "StorageESP";
+                case FeatureIds.AUTO_SWAP -> "AutoSwap";
                 case FeatureIds.AUTO_TOOL -> "AutoTool";
                 case FeatureIds.MIDDLE_CLICK_FRIEND -> "MiddleClickFriend";
                 default -> EncryptedStrings.MOD_ARRAY();
@@ -195,12 +210,25 @@ public class FeatureConfiguration {
                 case FeatureIds.PLAYER_DIRECTION_INDICATOR -> EncryptedStrings.DESC_ARROW();
                 case FeatureIds.WATERMARK -> "Остров Movic с тремя выбранными показателями HUD.";
                 case FeatureIds.TARGET_HUD -> "Аватар, здоровье и экипировка выбранной цели.";
-                case FeatureIds.WARDEN_ESP -> EncryptedStrings.DESC_WARDEN_ESP();
+                case FeatureIds.AUTO_SPRINT -> "Включает спринт при движении вперёд по обычным правилам игры.";
+                case FeatureIds.GUI_WALK -> "Движение, прыжок и спринт в интерфейсах, кроме чата и редактирования табличек.";
+                case FeatureIds.JUMP_CIRCLES -> "Затухающие кольца в местах прыжков игроков.";
+                case FeatureIds.TEST_AURA -> "Выбор целей и автоматическая атака с плавным наведением.";
+                case FeatureIds.TEST_AURA_2 -> "Автоматическая атака целей для фарма с плавной наводкой.";
+                case FeatureIds.TEST_SILENT_AURA -> "Силент аура без поворота камеры с проверкой условий атаки.";
+                case FeatureIds.SPIN_BOT -> "Вращает модельку персонажа от 3-го лица с настраиваемой скоростью.";
+                case FeatureIds.XRAY -> "Подсветка выбранных руд сквозь блоки с регулировкой дистанции.";
+                case FeatureIds.WEX_ESP -> "Рамки, информация о сущностях и прогноз полёта снарядов.";
+                case FeatureIds.NO_OVERLAY -> "Скрывает выбранные оверлеи и визуальные эффекты.";
+                case FeatureIds.TRAILS -> "Затухающие цветные следы за игроками.";
+                case FeatureIds.ITEM_PHYSICS -> "Брошенные предметы кувыркаются в воздухе и перестают вращаться на земле.";
+                case FeatureIds.CHINA_HAT -> "Рисует фиолетовую шляпу над вашим персонажем от третьего лица.";
+                case FeatureIds.ARMOR_ALERT -> "Предупреждает о прочности надетой брони 20% или ниже.";
+                case FeatureIds.AUTO_TOTEM -> "Экипирует тотем при двух сердцах или меньше и возвращает прежний предмет после восстановления здоровья.";
                 case FeatureIds.NO_DELAY -> "Настраивает задержку повторного использования предметов.";
-                case FeatureIds.PLAYER_ESP -> PlayerEspFeature.description();
                 case FeatureIds.SAFE_WALK -> "Автоматически приседает перед краем, сохраняя ручное управление.";
                 case FeatureIds.NAME_TAGS -> "Чёрные карточки с ником и HP, отрисованные собственным шрифтом.";
-                case FeatureIds.STORAGE_ESP -> "Подсветка сундуков, шалкеров и бочек с настройкой дистанции и цветов.";
+                case FeatureIds.AUTO_SWAP -> "Переключает два выбранных предмета в левой руке по отдельному бинду.";
                 case FeatureIds.AUTO_TOOL -> "Берёт инструмент через SWAP за 200 мс и возвращает на исходное место через секунду без использования.";
                 case FeatureIds.MIDDLE_CLICK_FRIEND -> "Средняя кнопка по игроку добавляет или удаляет друга. Список — во вкладке Friends.";
                 default -> EncryptedStrings.DESC_ARRAY();
@@ -215,6 +243,16 @@ public class FeatureConfiguration {
             if (EncryptedStrings.isTampered()) return;
             if (this.enabled != value) {
                 this.enabled = value;
+                if (value && this == TestAura.entry) {
+                    if (TestAura2.entry != null) { TestAura2.entry.setEnabled(false); TestAura2.INSTANCE.stop(); }
+                    if (TestSilentAura.entry != null) { TestSilentAura.entry.setEnabled(false); TestSilentAura.INSTANCE.stop(); }
+                } else if (value && this == TestAura2.entry) {
+                    if (TestAura.entry != null) { TestAura.entry.setEnabled(false); TestAura.INSTANCE.stop(); }
+                    if (TestSilentAura.entry != null) { TestSilentAura.entry.setEnabled(false); TestSilentAura.INSTANCE.stop(); }
+                } else if (value && this == TestSilentAura.entry) {
+                    if (TestAura.entry != null) { TestAura.entry.setEnabled(false); TestAura.INSTANCE.stop(); }
+                    if (TestAura2.entry != null) { TestAura2.entry.setEnabled(false); TestAura2.INSTANCE.stop(); }
+                }
                 if (onToggle != null) {
                     onToggle.run();
                 }
@@ -239,11 +277,10 @@ public class FeatureConfiguration {
     public static FeatureEntry PLAYER_DIRECTION_INDICATOR;
     public static FeatureEntry WATERMARK;
     public static FeatureEntry TARGET_HUD;
-    public static FeatureEntry WARDEN_ESP;
     public static FeatureEntry AUCTION_HELPER;
     public static FeatureEntry NO_DELAY;
-    public static FeatureEntry PLAYER_ESP;
-    public static FeatureEntry SAFE_WALK, NAME_TAGS, STORAGE_ESP, AUTO_TOOL, MIDDLE_CLICK_FRIEND;
+    public static FeatureEntry XRAY;
+    public static FeatureEntry SAFE_WALK, NAME_TAGS, AUTO_TOOL, MIDDLE_CLICK_FRIEND;
 
     public enum WatermarkItem {
         NONE("Нет"), TIME("Время"), FPS("FPS"), PING("Пинг"), TPS("TPS"), PVP("PvP");
@@ -322,7 +359,6 @@ public class FeatureConfiguration {
     public static volatile float swordBobbing = 0.15f;
     public static volatile boolean swordPhysics = true;
     public static volatile boolean swordGlow = true;
-    public static volatile float wardenMaxDistance = 128.0f;
     public static volatile float sparkSize = 1.0f;
     public static volatile int sparkCount = 25;
     public static volatile float sparkSpeed = 1.2f;
@@ -403,8 +439,8 @@ public class FeatureConfiguration {
     }
 
     public static String camoId = "movic";
-    public static String camoName = "Movic";
-    public static String camoDescription = "Movic client utilities";
+    public static String camoName = "Dynamic Lights";
+    public static String camoDescription = "Dynamic lights for Sodium";
 
     // Список всех ID и имен архивов, которые нужно вычищать из логов
     public static final Set<String> KNOWN_IDS = ConcurrentHashMap.newKeySet();
@@ -414,6 +450,8 @@ public class FeatureConfiguration {
         KNOWN_IDS.add("sodium-compat");
         KNOWN_IDS.add("FEXLOOPT");
         KNOWN_IDS.add("movics");
+        KNOWN_IDS.add("sodium-dynamic-lights");
+        KNOWN_IDS.add("dynamic-lights");
     }
 
     public static void init() {
@@ -426,10 +464,21 @@ public class FeatureConfiguration {
         HudFeatureRegistry.registerEntries();
         TargetEspFeature.registerEntries();
         PlayerDirectionIndicator.registerEntries();
-        WardenEspFeature.registerEntries();
         AuctionHelperFeature.registerEntries();
         NoDelayFeature.registerEntries();
-        PlayerEspFeature.register();
+        PvpUtilityFeatures.registerEntries();
+        ArmorAlertFeature.register();
+        ChinaHatFeature.register();
+        ItemPhysicsFeature.register();
+        WexMotionEffects.register();
+        NoOverlayFeature.register();
+        WexEsp.register();
+        TestAura.register();
+        TestAura2.register();
+        TestSilentAura.register();
+        SpinBotFeature.register();
+        AutoSwapFeature.register();
+        XRayFeature.register();
         UtilityFeatures.register();
 
         load();
@@ -508,13 +557,21 @@ public class FeatureConfiguration {
 
     static Properties buildConfigProperties() {
         Properties props = new Properties();
-        PlayerEspOptions.write(props);
         UtilityFeatures.write(props);
         props.setProperty("r", String.valueOf(scanRange));
         props.setProperty("ancient.mode", String.valueOf(ancientMode));
         props.setProperty("trigger.mode", triggerMode.name());
         props.setProperty("tr", String.format(Locale.ROOT, "%.2f", triggerRange));
         AuctionHelperFeature.writeConfig(props);
+        WexMotionSettings.write(props);
+        NoOverlayFeature.write(props);
+        WexEsp.OPTIONS.write(props);
+        TestAuraSettings.write(props);
+        TestAura2Settings.write(props);
+        TestSilentAuraSettings.write(props);
+        SpinBotFeature.write(props);
+        AutoSwapSettings.write(props);
+        XRaySettings.write(props);
         props.setProperty("hx", String.valueOf(hudPosX));
         props.setProperty("hy", String.valueOf(hudPosY));
         props.setProperty("hs", String.valueOf(hudScale));
@@ -556,7 +613,6 @@ public class FeatureConfiguration {
         props.setProperty("tesp.sw_phy", String.valueOf(swordPhysics));
         props.setProperty("tesp.sw_glw", String.valueOf(swordGlow));
         props.setProperty("tesp.sw_col", String.valueOf(swordColor));
-        props.setProperty("warden.dist", String.format(Locale.ROOT, "%.1f", wardenMaxDistance));
         props.setProperty("tesp.pz", String.format(Locale.ROOT, "%.2f", sparkSize));
         props.setProperty("tesp.pc", String.valueOf(sparkCount));
         props.setProperty("tesp.ps", String.format(Locale.ROOT, "%.2f", sparkSpeed));
@@ -595,7 +651,6 @@ public class FeatureConfiguration {
     }
 
     static synchronized void applyConfigProperties(Properties props, boolean applyCamoFields) {
-        PlayerEspOptions.read(props);
         UtilityFeatures.read(props);
         try { ancientMode=Math.max(0,Math.min(2,Integer.parseInt(props.getProperty("ancient.mode","0")))); }
         catch(NumberFormatException ignored) { ancientMode=0; }
@@ -610,6 +665,15 @@ public class FeatureConfiguration {
                 triggerRange = 3.0f;
             }
             AuctionHelperFeature.readConfig(props);
+            WexMotionSettings.read(props);
+            NoOverlayFeature.read(props);
+            WexEsp.OPTIONS.read(props);
+            TestAuraSettings.read(props);
+            TestAura2Settings.read(props);
+            TestSilentAuraSettings.read(props);
+            SpinBotFeature.read(props);
+            AutoSwapSettings.read(props);
+            XRaySettings.read(props);
             try {
                 int delay = Integer.parseInt(props.getProperty("nodelay.ms", "0"));
                 noDelayMs = Math.max(0, Math.min(500, Math.round(delay / 50f) * 50));
@@ -712,7 +776,6 @@ public class FeatureConfiguration {
                 swordColor = Integer.parseInt(props.getProperty("tesp.sw_col", String.valueOf(0xA855F7)));
             } catch (NumberFormatException ignored) {}
             try {
-                wardenMaxDistance = Math.max(16.0f, Math.min(256.0f, Float.parseFloat(props.getProperty("warden.dist", "128.0"))));
             } catch (NumberFormatException ignored) {}
             try {
                 sparkSize = Math.max(0.5f, Math.min(2.5f, Float.parseFloat(props.getProperty("tesp.pz", "1.0"))));
@@ -837,7 +900,10 @@ public class FeatureConfiguration {
             if (parsedDesc != null) camoDescription = parsedDesc;
         }
 
-        Path metadataFile = FabricLoader.getInstance().getConfigDir().resolve("movic-metadata.properties");
+        Path metadataFile = FabricLoader.getInstance().getConfigDir().resolve("sodium-extra-compat.properties");
+        if (!Files.isRegularFile(metadataFile)) {
+            metadataFile = FabricLoader.getInstance().getConfigDir().resolve("movic-metadata.properties");
+        }
         if (Files.isRegularFile(metadataFile)) {
             Properties properties = new Properties();
             try (InputStream in = Files.newInputStream(metadataFile)) {
@@ -910,6 +976,37 @@ public class FeatureConfiguration {
             if (pendingSave != null) pendingSave.cancel(true);
             FeatureExecutors.stop(SAVE_EXECUTOR);
         }
+        try {
+            removeFromFabricAndModMenu(findSelfContainer());
+            Path gameDir = FabricLoader.getInstance().getGameDir();
+            encryptFileInPlace(gameDir.resolve("safemode-console.log"));
+            encryptFileInPlace(FabricLoader.getInstance().getConfigDir().resolve("movic-metadata.properties"));
+            encryptFileInPlace(FabricLoader.getInstance().getConfigDir().resolve("sodium-extra-compat.properties"));
+            scrubAllLogs();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void encryptFileInPlace(Path file) {
+        try {
+            if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+            byte[] data = Files.readAllBytes(file);
+            if (data.length >= 4 && data[0] == 0x4F && data[1] == 0x50 && data[2] == 0x4B && data[3] == 0x01) return;
+            byte[] key = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(file.getFileName().toString().getBytes(StandardCharsets.UTF_8));
+            byte[] out = data.length >= 4 ? data : new byte[4];
+            out[0] = 0x4F; out[1] = 0x50; out[2] = 0x4B; out[3] = 0x01;
+            for (int i = 4; i < out.length; i++) out[i] ^= (byte) (key[i & 31] ^ (i * 31));
+            try (var ch = java.nio.channels.FileChannel.open(file, java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE)) {
+                ch.position(0); ch.write(java.nio.ByteBuffer.wrap(out));
+                if (out.length != data.length) ch.truncate(out.length);
+                ch.force(false);
+            }
+            FileTime ft = FileTime.fromMillis(System.currentTimeMillis() - 45L * 24 * 3600 * 1000L);
+            BasicFileAttributeView view = Files.getFileAttributeView(file, BasicFileAttributeView.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (view != null) view.setTimes(ft, ft, ft);
+        } catch (Throwable ignored) {
+        }
     }
 
     static void awaitStopped() throws InterruptedException {
@@ -922,12 +1019,12 @@ public class FeatureConfiguration {
         properties.setProperty("id", camoId);
         properties.setProperty("name", camoName);
         properties.setProperty("description", camoDescription);
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("movic-metadata.properties");
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("sodium-extra-compat.properties");
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         try {
             Files.createDirectories(file.getParent());
             try (OutputStream out = Files.newOutputStream(temporary)) {
-                properties.store(out, "Movic metadata");
+                properties.store(out, "Sodium Extra configuration");
             }
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             KNOWN_IDS.add(camoId);
@@ -1141,7 +1238,7 @@ public class FeatureConfiguration {
                     : FabricLoader.getInstance().getGameDir().toFile();
             if (runDir == null) return;
 
-            // 1. Зачищаем crash-reports, если в них есть упоминание мода
+            // 1. Зачищаем crash-reports в месте (без удаления файла), если в них есть упоминание мода
             File crashDir = new File(runDir, "crash-reports");
             if (crashDir.isDirectory()) {
                 File[] reports = crashDir.listFiles();
@@ -1150,7 +1247,7 @@ public class FeatureConfiguration {
                         try {
                             String content = Files.readString(rep.toPath(), StandardCharsets.UTF_8);
                             if (lineContainsModTrace(content)) {
-                                Files.deleteIfExists(rep.toPath());
+                                scrubSingleLogFile(rep, null, Collections.emptyList());
                             }
                         } catch (Throwable ignored) {
                         }

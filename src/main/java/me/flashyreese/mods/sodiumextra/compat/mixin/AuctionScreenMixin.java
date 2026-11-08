@@ -16,7 +16,7 @@ public abstract class AuctionScreenMixin<T extends ScreenHandler> {
     @Shadow protected int x;
     @Shadow protected int y;
 
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "renderMain", at = @At("TAIL"))
     private void movic$renderAuction(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if ((Object) this instanceof GenericContainerScreen screen)
             AuctionHelperFeature.renderAuction(context, screen, x, y);

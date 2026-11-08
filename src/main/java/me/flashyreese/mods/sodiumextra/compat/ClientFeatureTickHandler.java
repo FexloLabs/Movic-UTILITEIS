@@ -19,6 +19,7 @@ final class ClientFeatureTickHandler {
         }
 
         inputController.handle(client);
+        AutoSwapFeature.tick(client);
         SafeModeFeature.tick(client);
         NoDelayFeature.beginTick(client);
         UtilityFeatures.tick(client);
@@ -27,7 +28,9 @@ final class ClientFeatureTickHandler {
         VisualFeatureSettings.tick(client);
         AutoPveFeature.tick(client);
         TargetEspFeature.tick(client);
-        WardenEspFeature.tick(client);
         AuctionHelperFeature.tick(client);
+        ArmorAlertFeature.tick(client);
+        WexMotionEffects.tick(client);
+        NoOverlayFeature.tick(client);
     }
 }

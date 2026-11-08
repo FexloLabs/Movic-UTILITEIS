@@ -240,16 +240,14 @@ public class EnabledFeaturesHud {
             int textAlpha = Math.max(0, Math.min(255, Math.round(255 * alphaEase)));
 
             Color waveAccent = OverlayTextureRenderer.lerpColor(
-                    new Color(116, 186, 232, textAlpha),
-                    new Color(161, 205, 238, textAlpha),
+                    new Color(205, 205, 205, textAlpha),
+                    new Color(245, 245, 245, textAlpha),
                     Math.min(1f, i * 0.12f));
 
             Composite oc = g.getComposite();
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, Math.min(1f, alphaEase))));
 
-            RoundRectangle2D.Float cardShape = new RoundRectangle2D.Float(cardX, y, cardW, cardH, 7f, 7f);
-            g.setColor(new Color(22, 29, 38));
-            g.fill(cardShape);
+            OverlayTextureRenderer.drawGlassPill(g, cardX, y, cardW, cardH, 16f, alphaEase);
 
             float barX = alignRight ? (cardX + cardW - 3f) : (cardX + 1f);
             g.setColor(waveAccent);

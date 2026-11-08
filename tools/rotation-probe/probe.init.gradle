@@ -1,0 +1,36 @@
+allprojects {
+    afterEvaluate {
+        def probe = tasks.register('compileRotationProbe', JavaCompile) {
+            dependsOn tasks.named('classes')
+            source = fileTree('tools/rotation-probe') { include '*.java' }
+            classpath = sourceSets.main.runtimeClasspath
+            destinationDirectory = layout.buildDirectory.dir('rotation-probe')
+            options.release = 21
+        }
+        tasks.register('rotationProbe', JavaExec) {
+            dependsOn probe
+            classpath = files(probe.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+            mainClass = 'me.flashyreese.mods.sodiumextra.compat.RotationProbe'
+        }
+        tasks.register('closeTrackingProbe', JavaExec) {
+            dependsOn probe
+            classpath = files(probe.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+            mainClass = 'me.flashyreese.mods.sodiumextra.compat.CloseTrackingProbe'
+        }
+        tasks.register('aimPointProbe', JavaExec) {
+            dependsOn probe
+            classpath = files(probe.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+            mainClass = 'me.flashyreese.mods.sodiumextra.compat.AimPointProbe'
+        }
+        tasks.register('glassPreview', JavaExec) {
+            dependsOn probe
+            classpath = files(probe.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+            mainClass = 'me.flashyreese.mods.sodiumextra.compat.GlassPreview'
+        }
+        tasks.register('auraSettingsProbe', JavaExec) {
+            dependsOn probe
+            classpath = files(probe.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+            mainClass = 'me.flashyreese.mods.sodiumextra.compat.AuraSettingsProbe'
+        }
+    }
+}

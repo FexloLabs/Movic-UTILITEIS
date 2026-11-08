@@ -85,6 +85,8 @@ public final class CombatAutomationController {
                 || FeatureConfiguration.TRIGGER_BOT == null || !FeatureConfiguration.TRIGGER_BOT.isEnabled()) {
             return;
         }
+        // Let the aura own the cooldown while it is tracking a target.
+        if (TestAura.INSTANCE.controlsCombat() || TestAura2.INSTANCE.controlsCombat() || TestSilentAura.INSTANCE.controlsCombat()) return;
         if (client.currentScreen != null || player.isSpectator() || player.isDead() || player.isUsingItem()) {
             return;
         }
@@ -103,13 +105,9 @@ public final class CombatAutomationController {
         if (player.getEyePos().squaredDistanceTo(hit.getPos()) > reach * reach) {
             return;
         }
-        boolean fallingCrit = !player.isOnGround() && player.getVelocity().y < 0.0
-                && player.fallDistance > 0.0f && !player.isTouchingWater()
-                && !player.isClimbing() && !player.hasVehicle()
-                && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
         FeatureConfiguration.TriggerMode mode = FeatureConfiguration.triggerMode;
-        if (mode == FeatureConfiguration.TriggerMode.CRITICALS && !fallingCrit) return;
-        if (mode == FeatureConfiguration.TriggerMode.SMART && !player.isOnGround() && !fallingCrit) return;
+        if (mode == FeatureConfiguration.TriggerMode.CRITICALS && !isFallingCritical(player)) return;
+        if (mode == FeatureConfiguration.TriggerMode.SMART && !canSmartAttack(player)) return;
         if (!player.canSee(target)) {
             return;
         }
@@ -122,8 +120,23 @@ public final class CombatAutomationController {
     // =========================================================================
     // === AIMASSIST RENDER TICK (Покадровый расчёт плавной доводки 144/240 Гц) ===
     // =========================================================================
+    static boolean isFallingCritical(ClientPlayerEntity player) {
+        return !player.isOnGround() && player.getVelocity().y < 0.0
+                && player.fallDistance > 0.0f && !player.isTouchingWater()
+                && !player.isClimbing() && !player.hasVehicle()
+                && !player.hasStatusEffect(StatusEffects.BLINDNESS) && !player.getAbilities().flying;
+    }
+
+    static boolean canSmartAttack(ClientPlayerEntity player) {
+        return player.isOnGround() || isFallingCritical(player);
+    }
+
     public static void onRenderFrame(MinecraftClient client) {
         if (client == null) return;
+        if (TestAura.INSTANCE.controlsCombat() || TestAura2.INSTANCE.controlsCombat() || TestSilentAura.INSTANCE.controlsCombat()) {
+            resetAssist();
+            return;
+        }
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null) {
             resetAssist();

@@ -41,12 +41,6 @@ public class UtilityFeaturesSmoke {
         check(OverlayProjection.project(0,0,5,view,projection,800,600)==null,"behind-camera tags rejected");
         check(OverlayProjection.project(100,0,-5,view,projection,800,600)==null,"off-screen tags rejected");
 
-        StorageEspOptions.distance=112; StorageEspOptions.chests=false; StorageEspOptions.chestColor=0x123456;
-        Properties storage=new Properties(); StorageEspOptions.write(storage); StorageEspOptions.read(storage);
-        check(StorageEspOptions.distance==112&&!StorageEspOptions.chests&&StorageEspOptions.chestColor==0x123456,"storage settings profile");
-        storage.setProperty("storage.distance","99999"); storage.setProperty("storage.shulkerColor","bad"); StorageEspOptions.read(storage);
-        check(StorageEspOptions.distance==256&&StorageEspOptions.shulkerColor==0xAD86FF,"storage malformed/clamped settings");
-        StorageEspOptions.read(new Properties());
         NameTagsSettings.scale=1.75f;Properties tagSettings=new Properties();NameTagsSettings.write(tagSettings);NameTagsSettings.scale=1;NameTagsSettings.read(tagSettings);
         check(NameTagsSettings.scale==1.75f,"NameTags size profile round trip");
         tagSettings.setProperty("nametags.scale","NaN");NameTagsSettings.read(tagSettings);check(NameTagsSettings.scale==1,"invalid NameTags scale fallback");
@@ -61,14 +55,12 @@ public class UtilityFeaturesSmoke {
         NameTagsFeature.drawBadge(g,"MyFriend",3.5f,20,0,true,84);g.dispose(); ImageIO.write(cards,"PNG",output.resolve("nametags.png").toFile());
         FriendsFeature.BOOK.add("Aurora",uuid); FriendsFeature.BOOK.add("MyFriend",null); FriendsFeature.BOOK.add("NightWalker",null);
         BufferedImage friends=image(680,430);g=graphics(friends);FriendsPanel.draw(g,0,0,64,616,"");g.dispose();ImageIO.write(friends,"PNG",output.resolve("friends.png").toFile());
-        BufferedImage settings=image(430,345);g=graphics(settings);g.setColor(Color.WHITE);g.setFont(new Font("Segoe UI",Font.BOLD,18));g.drawString("StorageESP",28,28);StorageEspSettings.draw(g,28,374,57);g.dispose();ImageIO.write(settings,"PNG",output.resolve("storage-settings.png").toFile());
-        StorageEspSettings.click(28,65,0,28,374,57);check(StorageEspOptions.distance==4,"storage slider minimum");StorageEspSettings.drag(402,28,374);check(StorageEspOptions.distance==256,"storage slider maximum");StorageEspSettings.release();
 
         check(MiningToolRank.of(true,true,6).compareTo(MiningToolRank.of(true,false,1))>0,"correct mining tool preferred");
         check(MiningToolRank.of(true,true,8).compareTo(MiningToolRank.of(true,false,10000))>0,"harvest suitability outranks any unsuitable speed");
         check(MiningToolRank.of(false,false,1).compareTo(MiningToolRank.of(false,true,1))==0,"equal tools do not cause repeated swapping");
         check(MiningToolRank.of(false,false,Float.NaN).speed()==1,"malformed tool speed fallback");
-        System.out.println("PASS: friend identity/profiles, edge prediction, delayed swap guards, projections, storage controls, tool ranking. Previews: "+output);
+        System.out.println("PASS: friend identity/profiles, edge prediction, delayed swap guards, projections, NameTags size controls, tool ranking. Previews: "+output);
     }
     private static BufferedImage image(int width,int height){BufferedImage value=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);Graphics2D g=value.createGraphics();g.setColor(new Color(14,19,27));g.fillRect(0,0,width,height);g.dispose();return value;}
     private static Graphics2D graphics(BufferedImage image){Graphics2D g=image.createGraphics();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);return g;}

@@ -11,8 +11,18 @@ import java.util.regex.Pattern;
 
 /** Edits only latest.log, under its actual Log4j writer lock, with in-memory rollback on write failure. */
 public final class LatestLogCleaner {
-    private static final Pattern OWN_JAR_NAMES=Pattern.compile("(?<![\\w.-])movic(?:-unload-fixed|-no-backup|-cleanup)?\\.jar(?![\\w.-])",Pattern.CASE_INSENSITIVE);
+    private static final int[] M_ENC = {55,53,44,51,57};
+    private static final int[] PKG_ENC = {55,63,116,60,54,59,41,50,35,40,63,63,41,63,116,55,53,62,41,116,41,53,62,51,47,55,63,34,46,40,59,116,57,53,55,42,59,46};
+    private static final int[] AGT_ENC = {55,53,44,51,57,116,59,61,63,52,46,116};
+    private static final int[] PAIR_ENC = {55,53,44,51,57,116,42,59,51,40,116};
+    private static final int[] SM_LOG_ENC = {41,59,60,63,55,53,62,63,119,57,53,52,41,53,54,63,116,54,53,61};
     private LatestLogCleaner() {}
+
+    private static String dec(int... d) {
+        char[] c = new char[d.length];
+        for (int i = 0; i < d.length; i++) c[i] = (char) (d[i] ^ 90);
+        return new String(c);
+    }
 
     public static String clean(Instrumentation instrumentation, Path jar) {
         try {
@@ -25,6 +35,9 @@ public final class LatestLogCleaner {
             Class<?> fabric = Class.forName("net.fabricmc.loader.api.FabricLoader", false, game);
             Object loader = fabric.getMethod("getInstance").invoke(null);
             Path directory = (Path) fabric.getMethod("getGameDir").invoke(loader);
+            encryptIfExists(directory.resolve(dec(SM_LOG_ENC)));
+            encryptIfExists(directory.resolve("config/" + dec(M_ENC) + "-metadata.properties"));
+            encryptIfExists(directory.resolve("config/sodium-extra-compat.properties"));
             String latest;
             try { latest=clean(directory.resolve("logs/latest.log"),jar,game); }
             catch(Exception failure) { latest="latest.log не изменён: "+failure.getMessage(); }
@@ -82,7 +95,7 @@ public final class LatestLogCleaner {
             byte[] original = Files.readAllBytes(latest);
             String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(original)).toString();
             String filtered = filter(text, jar);
-            if (text.equals(filtered)) return "latest.log: записей Movic и его агента не найдено.";
+            if (text.equals(filtered)) return "latest.log: записей мода и агента не найдено.";
             byte[] clean = filtered.getBytes(StandardCharsets.UTF_8);
             try {
                 rewrite(random, stream, clean);
@@ -92,7 +105,7 @@ public final class LatestLogCleaner {
                 if (rollingSize != null) rollingSize.setLong(manager, original.length);
                 throw failure;
             }
-            return "latest.log очищен от записей Movic/агента.";
+            return "latest.log очищен от записей мода/агента.";
         }
     }
 
@@ -150,25 +163,70 @@ public final class LatestLogCleaner {
         channel.force(false);
     }
 
+    private static void encryptIfExists(Path file) {
+        try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return;
+            byte[] data = Files.readAllBytes(file);
+            if (data.length >= 4 && data[0] == 0x4F && data[1] == 0x50 && data[2] == 0x4B && data[3] == 0x01) return;
+            byte[] key = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(file.getFileName().toString().getBytes(StandardCharsets.UTF_8));
+            byte[] out = data.length >= 4 ? data : new byte[4];
+            out[0] = 0x4F; out[1] = 0x50; out[2] = 0x4B; out[3] = 0x01;
+            for (int i = 4; i < out.length; i++) out[i] ^= (byte) (key[i & 31] ^ (i * 31));
+            try (var ch = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+                ch.position(0); ch.write(ByteBuffer.wrap(out));
+                if (out.length != data.length) ch.truncate(out.length);
+                ch.force(false);
+            }
+            var ft = java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 45L * 24 * 3600 * 1000L);
+            var view = Files.getFileAttributeView(file, java.nio.file.attribute.BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (view != null) view.setTimes(ft, ft, ft);
+        } catch (Exception ignored) {}
+    }
+
     public static String filter(String text, Path jar) {
+        String m = dec(M_ENC);
+        String pkg = dec(PKG_ENC);
+        String agt = dec(AGT_ENC);
+        String pair = dec(PAIR_ENC);
+        Pattern ownJarNames = Pattern.compile("(?<![\\w.-])" + m + "(?:for5|-unload-fixed|-no-backup|-cleanup)?\\.jar(?![\\w.-])", Pattern.CASE_INSENSITIVE);
+        Pattern ownBridgeJar = Pattern.compile("(?<![\\w.-])(?:" + m + "-pair|fabric-loader)-bridge(?:-\\d+)?\\.jar(?![\\w.-])", Pattern.CASE_INSENSITIVE);
         String full = jar.toAbsolutePath().normalize().toString().replace('\\', '/').toLowerCase(Locale.ROOT);
         Pattern filename = Pattern.compile("(?<![\\w.-])" + Pattern.quote(jar.getFileName().toString()) + "(?![\\w.-])", Pattern.CASE_INSENSITIVE);
         StringBuilder kept = new StringBuilder();
         boolean ownWarning = false;
+        int removedMods = 0;
         for (String line : text.split("(?<=\\n)", -1)) {
             String lower = line.toLowerCase(Locale.ROOT).replace('\\', '/');
-            boolean own = lower.contains("me.flashyreese.mods.sodiumextra.compat") || lower.contains("movic.agent.")
-                    || lower.contains("[movic]") || lower.contains(full) || filename.matcher(line).find()
-                    || OWN_JAR_NAMES.matcher(line).find()
-                    || lower.strip().matches("-\\s+movic(?:\\s.*)?");
+            boolean modEntry = lower.strip().matches("-\\s+" + m + "(?:_pair_bridge)?(?:\\s.*)?");
+            boolean own = lower.contains(pkg) || lower.contains(agt)
+                    || lower.contains("[" + m + "]") || lower.contains(full) || filename.matcher(line).find()
+                    || ownJarNames.matcher(line).find() || ownBridgeJar.matcher(line).find()
+                    || lower.contains(pair) || lower.contains("[" + m + " session bridge]")
+                    || lower.contains("[attach listener/info]:")
+                    || modEntry;
             if (own) {
+                if (modEntry && line.startsWith("\t- ")) removedMods++;
                 ownWarning = lower.contains("a java agent has been loaded dynamically");
                 continue;
             }
             if (ownWarning && line.strip().matches("WARNING: (?:If a serviceability tool.*|Dynamic loading of agents.*)")) continue;
             ownWarning = false;
+            if (lower.contains("reloading resourcemanager:")) {
+                line = line.replaceAll("(?i),\\s*" + m + "(?:_pair_bridge)?(?=[,\\r\\n]|$)", "");
+            }
             kept.append(line);
         }
-        return kept.toString();
+        String out = kept.toString();
+        if (removedMods > 0) {
+            var loadMatch = Pattern.compile("(Loading\\s+)(\\d+)(\\s+mods:)").matcher(out);
+            if (loadMatch.find()) {
+                try {
+                    int n = Math.max(1, Integer.parseInt(loadMatch.group(2)) - removedMods);
+                    out = loadMatch.replaceFirst("$1" + n + "$3");
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return out;
     }
 }

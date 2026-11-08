@@ -27,6 +27,9 @@ public class OverlayTextureRenderer {
             if (renderer == null) continue;
             MinecraftClient.getInstance().getTextureManager().destroyTexture(renderer.textureId);
             if (renderer.g2d != null) renderer.g2d.dispose();
+            renderer.g2d = null;
+            renderer.bufferedImage = null;
+            renderer.awtPixels = null;
             renderer.mcTexture = null;
         }
         INSTANCES.clear();
@@ -153,6 +156,7 @@ public class OverlayTextureRenderer {
 
     public Graphics2D begin() {
         g2d.setTransform(new AffineTransform());
+        g2d.setClip(null);
         g2d.setComposite(AlphaComposite.Clear);
         g2d.fillRect(0, 0, texWidth, texHeight);
         g2d.setComposite(AlphaComposite.SrcOver);
@@ -383,8 +387,8 @@ public class OverlayTextureRenderer {
         }
     }
 
-    // Flat graphite surfaces shared by the menu and HUD.
-    public static final Color GLASS_ACCENT = new Color(105, 173, 222);
+    // Shared liquid-glass surfaces for menu and HUD.
+    public static final Color GLASS_ACCENT = new Color(220, 220, 220);
 
     public static Color a(int r, int g, int b, float alpha) {
         return new Color(r, g, b, Math.max(0, Math.min(255, Math.round(alpha))));
@@ -395,34 +399,27 @@ public class OverlayTextureRenderer {
     }
 
     public static void drawGlass(Graphics2D g, float x, float y, float w, float h, float r, float strength, float shadow) {
-        g.setColor(new Color(18, 23, 31));
-        g.fill(new RoundRectangle2D.Float(x, y, w, h, r, r));
-        drawGlassRim(g, x, y, w, h, r, strength);
+        LiquidGlass.draw(g, x, y, w, h, r, strength, shadow);
     }
 
     public static void drawGlassRim(Graphics2D g, float x, float y, float w, float h, float r, float strength) {
-        Stroke oldStroke = g.getStroke();
-        g.setColor(new Color(54, 64, 77));
-        g.setStroke(new BasicStroke(1.0f));
-        g.draw(new RoundRectangle2D.Float(x + 0.5f, y + 0.5f, w - 1f, h - 1f, r, r));
-        g.setStroke(oldStroke);
+        LiquidGlass.rim(g, x, y, w, h, r, strength);
     }
 
     /** Элемент интерфейса (кнопка, строка модуля, плашка) */
     public static void drawGlassPill(Graphics2D g, float x, float y, float w, float h, float r, float light) {
         light = Math.max(0f, Math.min(1f, light));
-        RoundRectangle2D.Float shape = new RoundRectangle2D.Float(x, y, w, h, r, r);
-        g.setColor(lerpColor(new Color(30, 37, 48), new Color(47, 62, 78), light));
-        g.fill(shape);
+        LiquidGlass.draw(g, x, y, w, h, r, light, 0);
     }
 
     public static void drawGlassToggle(Graphics2D g, float x, float y, float w, float h, float t) {
         t = Math.max(0f, Math.min(1f, t));
-        g.setColor(lerpColor(new Color(55, 65, 77), GLASS_ACCENT, t));
+        g.setColor(lerpColor(new Color(45, 45, 45), new Color(150, 150, 150), t));
         g.fill(new RoundRectangle2D.Float(x, y, w, h, h, h));
+        LiquidGlass.rim(g, x, y, w, h, h, t);
         float d = h - 4f;
         float kx = x + 2f + (w - h) * easeOutCubic(t);
-        g.setColor(new Color(245, 248, 251));
+        g.setColor(new Color(245, 245, 245));
         g.fill(new Ellipse2D.Float(kx, y + 2f, d, d));
     }
 }

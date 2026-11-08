@@ -22,7 +22,7 @@ final class FeatureExecutors {
             thread.setPriority(Thread.MIN_PRIORITY);
             // Do not inherit a disposable feature loader from a caller.
             ClassLoader owner=FeatureExecutors.class.getClassLoader();
-            thread.setContextClassLoader(owner.getClass().getName().equals("movic.agent.MovicIsolatedAgent$IsolatedModLoader")
+            thread.setContextClassLoader(owner != null && owner.getClass().getName().endsWith("$IsolatedModLoader")
                     ? owner.getParent() : owner);
             return thread;
         };

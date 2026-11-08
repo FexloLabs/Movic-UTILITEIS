@@ -20,5 +20,6 @@ public class ConfirmedPlayerDamageMixin {
         if (client.world == null || client.player == null || packet.sourceCauseId() != client.player.getId()) return;
         Entity victim = client.world.getEntityById(packet.entityId());
         WatermarkHud.onConfirmedPlayerDamage(client, victim);
+        me.flashyreese.mods.sodiumextra.compat.TestAura2.INSTANCE.onConfirmedDamage(victim);
     }
 }

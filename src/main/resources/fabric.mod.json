@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "movic",
-  "name": "Movic",
+  "name": "Dynamic Lights",
   "version": "1.0.10",
-  "description": "Movic client utilities",
+  "description": "Dynamic lights for Sodium",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

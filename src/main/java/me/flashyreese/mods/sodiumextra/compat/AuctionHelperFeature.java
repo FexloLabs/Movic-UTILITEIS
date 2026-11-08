@@ -18,6 +18,7 @@ import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
@@ -177,13 +178,13 @@ public final class AuctionHelperFeature {
     public static void renderAuction(DrawContext context, GenericContainerScreen screen, int x, int y) {
         if (FeatureConfiguration.AUCTION_HELPER == null || !FeatureConfiguration.AUCTION_HELPER.isEnabled()) return;
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || !isAuctionTitle(screen.getTitle().getString())) return;
+        if (client.player == null || client.world == null || !isAuctionTitle(screen.getTitle().getString())) return;
         long balance = balanceInclusion ? readBalance(client) : Long.MAX_VALUE;
         Slot cheapest = null, bestUnit = null;
         long cheapestPrice = Long.MAX_VALUE;
         double bestUnitPrice = Double.MAX_VALUE;
         for (Slot slot : screen.getScreenHandler().slots) {
-            if (!slot.hasStack()) continue;
+            if (slot.inventory == client.player.getInventory() || !slot.hasStack()) continue;
             try {
                 if (!matches(slot.getStack(), client)) continue;
                 long price = readPrice(slot.getStack(), client);
@@ -197,6 +198,7 @@ public final class AuctionHelperFeature {
                 // An unusual server item must not break the auction screen.
             }
         }
+        if (cheapest != null || bestUnit != null) context.createNewRootLayer();
         if (cheapest != null) context.fill(x + cheapest.x, y + cheapest.y, x + cheapest.x + 16,
                 y + cheapest.y + 16, 0x8000FF00);
         if (bestUnit != null) context.fill(x + bestUnit.x, y + bestUnit.y, x + bestUnit.x + 16,
@@ -204,8 +206,8 @@ public final class AuctionHelperFeature {
     }
 
     private static boolean isAuctionTitle(String title) {
-        String lower = title.toLowerCase(Locale.ROOT);
-        return lower.contains("аукцион") || lower.contains("поиск:") || lower.contains("漢:")
+        String lower = Formatting.strip(title).toLowerCase(Locale.ROOT);
+        return lower.contains("аукцион") || lower.contains("поиск:") || lower.contains("auction") || lower.contains("search:") || lower.contains("漢:")
                 || title.contains("1A0ꀄ") || title.contains("ꈁꀀꈂꌲꈂꀁ§0ꈃꄙ");
     }
 
@@ -224,17 +226,36 @@ public final class AuctionHelperFeature {
         return Long.MAX_VALUE;
     }
 
+    private static final Pattern PRICE = Pattern.compile(
+            "(?:ц[еe]н[аa]|price)\\s*[:：»]?\\s*[$⛃]?\\s*([0-9]+(?:[ ,._\\u00A0\\u202F][0-9]{3})*)");
+
     private static long readPrice(ItemStack stack, MinecraftClient client) {
+        var lore = stack.get(DataComponentTypes.LORE);
+        if (lore != null) {
+            for (Text line : lore.lines()) {
+                long price = parsePrice(line);
+                if (price >= 0) return price;
+            }
+        }
         var type = client.options.advancedItemTooltips ? net.minecraft.item.tooltip.TooltipType.ADVANCED
                 : net.minecraft.item.tooltip.TooltipType.BASIC;
         List<Text> lines = stack.getTooltip(Item.TooltipContext.DEFAULT, client.player, type);
         for (int i = 1; i < lines.size(); i++) {
-            String line = lines.get(i).getString().toLowerCase(Locale.ROOT).replace('e', 'е').replace('a', 'а');
-            if (!line.contains("цена")) continue;
-            try { return Long.parseLong(line.replaceAll("[^0-9]", "")); }
-            catch (NumberFormatException ignored) { }
+            long price = parsePrice(lines.get(i));
+            if (price >= 0) return price;
         }
         return -1;
+    }
+
+    private static long parsePrice(Text text) {
+        String line = Formatting.strip(text.getString()).toLowerCase(Locale.ROOT);
+        Matcher match = PRICE.matcher(line);
+        if (!match.find()) return -1;
+        try {
+            return Long.parseLong(match.group(1).replaceAll("[^0-9]", ""));
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static boolean matches(ItemStack stack, MinecraftClient client) {

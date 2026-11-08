@@ -9,7 +9,7 @@ $payload = Join-Path $build 'payload'
 New-Item -ItemType Directory -Path $classes, $payload -Force | Out-Null
 & (Join-Path $javaBin 'javac.exe') --release 21 --add-modules jdk.attach -encoding UTF-8 -d $classes (Join-Path $PSScriptRoot 'ModInjector.java')
 if ($LASTEXITCODE -ne 0) { throw 'Java compilation failed.' }
-& (Join-Path $javaBin 'jar.exe') --create --file (Join-Path $payload 'injector.jar') --main-class ModInjector -C $classes .
+& (Join-Path $javaBin 'jar.exe') --create --file (Join-Path $payload 'data_1.pak') --main-class ModInjector -C $classes .
 if ($LASTEXITCODE -ne 0) { throw 'JAR packaging failed.' }
 & (Join-Path $javaBin 'jlink.exe') --add-modules java.base,jdk.attach --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output (Join-Path $payload 'runtime')
 if ($LASTEXITCODE -ne 0) { throw 'Runtime packaging failed.' }

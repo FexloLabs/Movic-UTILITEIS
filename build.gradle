@@ -3,7 +3,7 @@ import java.util.zip.*
 plugins { id 'fabric-loom' version '1.17.21' }
 version = ''
 group = 'me.flashyreese.mods'
-base { archivesName = 'Movic' }
+base { archivesName = 'sodium-dynamic-lights-1.21.11' }
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
@@ -23,6 +23,7 @@ java { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaV
 jar {
     manifest {
         attributes('Agent-Class': 'movic.agent.MovicIsolatedAgent',
+                   'Can-Redefine-Classes': 'true',
                    'Movic-Isolated-Unload': 'true',
                    'Movic-SafeMode': 'true',
                    'Inject-Entry': 'me.flashyreese.mods.sodiumextra.compat.MovicInjectEntry')

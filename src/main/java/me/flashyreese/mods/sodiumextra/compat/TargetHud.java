@@ -41,6 +41,9 @@ public final class TargetHud {
     private static float animatedAbsorption;
     private static long lastFrameNanos;
     private static long lastUploadNanos;
+    private static CardState lastCardState;
+    private record CardState(int id, String name, int height, boolean highlight, int opacity,
+                             int healthBar, int absorptionBar, float health, float maxHealth, float absorption) {}
     private static boolean dragging;
     private static boolean resizing;
     private static boolean wasMouseDown;
@@ -172,13 +175,23 @@ public final class TargetHud {
             wasMouseDown = false;
         }
 
-        if (canvas == null) canvas = new OverlayTextureRenderer("target_hud", WIDTH, HEIGHT);
+        if (canvas == null) {
+            canvas = new OverlayTextureRenderer("target_hud", WIDTH, HEIGHT);
+            lastCardState = null;
+        }
         if (now - lastUploadNanos >= 50_000_000L) {
             lastUploadNanos = now;
-            Graphics2D g = canvas.begin();
-            drawCard(g, shownTarget, cardHeight, hovered || dragging || resizing, fade,
-                    animatedHealth, animatedAbsorption, equipment.isEmpty());
-            canvas.upload();
+            var state = new CardState(shownTarget.getId(), shownTarget.getName().getString(), cardHeight,
+                    hovered || dragging || resizing, Math.round(fade * 255),
+                    Math.round(animatedHealth * 1000), Math.round(animatedAbsorption * 1000),
+                    shownTarget.getHealth(), shownTarget.getMaxHealth(), shownTarget.getAbsorptionAmount());
+            if (!state.equals(lastCardState)) {
+                Graphics2D g = canvas.begin();
+                drawCard(g, shownTarget, cardHeight, state.highlight(), fade,
+                        animatedHealth, animatedAbsorption, equipment.isEmpty());
+                canvas.upload();
+                lastCardState = state;
+            }
         }
         context.drawTexturedQuad(canvas.getTextureId(), Math.round(x), Math.round(y),
                 Math.round(x + WIDTH * scale), Math.round(y + cardHeight * scale),
@@ -233,14 +246,12 @@ public final class TargetHud {
     private static void drawCard(Graphics2D g, LivingEntity target, int height, boolean highlight,
                                  float opacity, float health, float absorption, boolean compact) {
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, clamp(opacity, 0f, 1f)));
-        g.setPaint(new GradientPaint(0f, 0f, new Color(29, 39, 50, 246), WIDTH, height,
-                new Color(12, 18, 26, 246)));
-        g.fill(new RoundRectangle2D.Float(1f, 1f, WIDTH - 2f, height - 2f, 13f, 13f));
+        OverlayTextureRenderer.drawGlass(g, 1f, 1f, WIDTH - 2f, height - 2f, 22f, highlight ? 1f : .6f, 0);
         g.setColor(highlight ? new Color(113, 187, 230, 210) : new Color(83, 101, 118, 155));
         g.setStroke(new BasicStroke(highlight ? 1.1f : 0.7f));
-        g.draw(new RoundRectangle2D.Float(1.5f, 1.5f, WIDTH - 3f, height - 3f, 13f, 13f));
+        if (highlight) OverlayTextureRenderer.drawGlassRim(g, 1f, 1f, WIDTH - 2f, height - 2f, 22f, 1f);
 
-        g.setColor(new Color(41, 57, 69));
+        g.setColor(new Color(30, 30, 30));
         g.fill(new RoundRectangle2D.Float(9f, 9f, 38f, 38f, 8f, 8f));
         if (!(target instanceof AbstractClientPlayerEntity)) {
             String initial = target.getName().getString();
@@ -273,9 +284,9 @@ public final class TargetHud {
         float barX = 57f;
         float barY = 43f;
         float barW = WIDTH - 68f;
-        g.setColor(new Color(7, 12, 18, 220));
+        g.setColor(new Color(6, 6, 6, 220));
         g.fill(new RoundRectangle2D.Float(barX, barY, barW, 5f, 5f, 5f));
-        g.setColor(new Color(99, 182, 223));
+        g.setColor(new Color(215, 215, 215));
         g.fill(new RoundRectangle2D.Float(barX, barY, Math.max(1f, barW * health), 5f, 5f, 5f));
         if (absorption > 0.01f) {
             g.setColor(new Color(239, 190, 75));

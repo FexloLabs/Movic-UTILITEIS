@@ -12,7 +12,7 @@ import java.util.*;
 import java.util.List;
 
 public final class NameTagsFeature {
-    private record Tag(float x,float y,String name,float health,float max,float absorption,boolean friend,double distance) {}
+    private record Tag(int id,float x,float y,String name,float health,float max,float absorption,boolean friend,double distance) {}
     private static List<Tag> tags=List.of();
     private static List<String> cached=List.of();
     private static int[] widths=new int[0];
@@ -29,17 +29,22 @@ public final class NameTagsFeature {
         for(var state:context.worldState().entityRenderStates) {
             if(!(state instanceof PlayerEntityRenderState player) || player.id==client.player.getId()
                     || !(context.world().getEntityById(player.id) instanceof PlayerEntity entity) || !entity.isAlive() || entity.isSpectator()) continue;
-            double distance=entity.squaredDistanceTo(client.player);
+            // Render states already interpolate entities between ticks; use that same position for scale.
+            double dx=state.x-camera.x,dy=state.y-camera.y,dz=state.z-camera.z;
+            double distance=dx*dx+dy*dy+dz*dz;
             if(distance>128*128)continue;
             Vector2f screen=OverlayProjection.project((float)(state.x-camera.x),(float)(state.y+state.height+.28-camera.y),(float)(state.z-camera.z),
                     context.viewMatrix(),context.cullProjectionMatrix(),client.getWindow().getScaledWidth(),client.getWindow().getScaledHeight());
             if(screen==null)continue;
             state.displayName=null;
-            next.add(new Tag(screen.x,screen.y,entity.getName().getString(),Math.max(0,entity.getHealth()),Math.max(1,entity.getMaxHealth()),
+            next.add(new Tag(player.id,screen.x,screen.y,entity.getName().getString(),Math.max(0,entity.getHealth()),Math.max(1,entity.getMaxHealth()),
                     Math.max(0,entity.getAbsorptionAmount()),FriendsFeature.isFriend(entity),distance));
         }
         next.sort(Comparator.comparingDouble(Tag::distance));
-        tags=List.copyOf(next.subList(0,Math.min(128,next.size())));
+        // Stable atlas rows avoid texture uploads whenever two players swap distance order.
+        next=new ArrayList<>(next.subList(0,Math.min(128,next.size())));
+        next.sort(Comparator.comparingInt(Tag::id));
+        tags=List.copyOf(next);
     }
 
     public static void render(DrawContext context) {
@@ -54,12 +59,22 @@ public final class NameTagsFeature {
             for(int i=0;i<tags.size();i++) widths[i]=drawBadge(g,tags.get(i),i*ROW);
             atlas.upload(); cached=keys;
         }
-        // Far tags first; nearest tags remain readable when players overlap.
-        for(int i=tags.size()-1;i>=0;i--) {
-            Tag tag=tags.get(i); float scale=NameTagsSettings.scale*(float)Math.max(.72,Math.min(1,1-Math.sqrt(tag.distance)/400));
-            int width=Math.round(widths[i]*scale), height=Math.round(ROW*scale);
-            int x=Math.round(tag.x-width*.5f), y=Math.round(tag.y-height);
-            atlas.drawSubQuad(context,x,y,x+width,y+height,0,widths[i]/(float)WIDTH,i/(float)tags.size(),(i+1)/(float)tags.size());
+        // Sort only draw order; atlas rows stay attached to the same entity.
+        List<Integer> order=java.util.stream.IntStream.range(0,tags.size()).boxed()
+                .sorted((a,b)->Double.compare(tags.get(b).distance,tags.get(a).distance)).toList();
+        for(int i:order) {
+            Tag tag=tags.get(i);
+            float scale=NameTagsSettings.scale*(float)Math.max(.72,Math.min(1,1-Math.sqrt(tag.distance)/400));
+            var matrices=context.getMatrices();
+            matrices.pushMatrix();
+            try {
+                // Keep coordinates and scale fractional: rounding caused one-pixel jumps.
+                matrices.translate(tag.x,tag.y);
+                matrices.scale(scale,scale);
+                matrices.translate(-widths[i]*.5f,-ROW);
+                atlas.drawSubQuad(context,0,0,widths[i],ROW,0,widths[i]/(float)WIDTH,
+                        i/(float)tags.size(),(i+1)/(float)tags.size());
+            } finally { matrices.popMatrix(); }
         }
     }
 
@@ -68,7 +83,7 @@ public final class NameTagsFeature {
     }
 
     static int drawBadge(Graphics2D g,String name,float health,float max,float absorption,boolean friend,int y) {
-        return drawBadge(g,new Tag(0,0,name,health,max,absorption,friend,0),y);
+        return drawBadge(g,new Tag(0,0,0,name,health,max,absorption,friend,0),y);
     }
 
     private static int drawBadge(Graphics2D g,Tag tag,int y) {
@@ -83,7 +98,7 @@ public final class NameTagsFeature {
         if(tag.friend){g.setColor(new Color(103,221,186)); g.fillOval(9,y+11,5,5); nameX+=10;}
         g.setFont(nameFont); g.setColor(new Color(239,242,247)); g.drawString(tag.name,nameX,y+18);
         float fraction=Math.max(0,Math.min(1,tag.health/tag.max));
-        Color hpColor=new Color(PlayerEspOptions.gradient(0xFF697F,0x6FE1AE,fraction),true);
+        Color hpColor=OverlayTextureRenderer.lerpColor(new Color(0xFF697F),new Color(0x6FE1AE),fraction);
         g.setFont(healthFont); g.setColor(hpColor); g.drawString(hp,width-hpWidth-10,y+18);
         g.setColor(new Color(255,255,255,12)); g.fillRoundRect(10,y+24,width-20,2,2,2);
         g.setColor(hpColor); g.fillRoundRect(10,y+24,Math.round((width-20)*fraction),2,2,2);

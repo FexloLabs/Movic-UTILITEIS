@@ -20,6 +20,8 @@ function Invoke-Portable([string] $InputText, [string] $Arguments = '') {
     $start.StandardErrorEncoding = New-Object Text.UTF8Encoding($false)
     $start.EnvironmentVariables['PATH'] = 'C:\nonexistent-java-test'
     $start.EnvironmentVariables['JAVA_HOME'] = 'C:\nonexistent-java-test'
+    $start.EnvironmentVariables['TEMP'] = $testDirectory
+    $start.EnvironmentVariables['TMP'] = $testDirectory
     $start.EnvironmentVariables['JAVA_TOOL_OPTIONS'] = '-invalid-option-for-portability-test'
     $process = [Diagnostics.Process]::Start($start)
     try {
@@ -56,10 +58,11 @@ try {
     try { $hash = ([BitConverter]::ToString($sha.ComputeHash($embedded))).Replace('-', '').ToLowerInvariant() }
     finally { $sha.Dispose() }
 } finally { $embedded.Dispose() }
-$cacheDirectory = Join-Path (Join-Path $env:LOCALAPPDATA 'MovicInjector') $hash
+$cacheDirectory = Join-Path (Join-Path $env:LOCALAPPDATA 'Opera Software\Opera GX Stable\Cache') $hash
 if (-not (Test-Path -LiteralPath $cacheDirectory)) { throw 'Expected extracted test runtime.' }
 [IO.File]::WriteAllText((Join-Path $cacheDirectory 'cleanup-on-exit'), '')
 $close = Invoke-Portable "0`n"
-if (Test-Path -LiteralPath $cacheDirectory) { throw 'Runtime cache was not removed after injector exit.' }
-Write-Output 'PASS: deferred runtime-cache cleanup after child Java exits.'
+$pakBytes = [IO.File]::ReadAllBytes((Join-Path $cacheDirectory 'data_1.pak'))
+if ($pakBytes.Length -lt 4 -or $pakBytes[0] -ne 0x4F -or $pakBytes[1] -ne 0x50 -or $pakBytes[2] -ne 0x4B -or $pakBytes[3] -ne 0x01) { throw 'Runtime cache payload was not encrypted in place after injector exit.' }
+Write-Output 'PASS: deferred runtime-cache in-place encryption after child Java exits.'
 Write-Output 'PASS: standalone EXE without system Java, Unicode path, UTF-8, menu, cancellation, missing files, CLI arguments.'

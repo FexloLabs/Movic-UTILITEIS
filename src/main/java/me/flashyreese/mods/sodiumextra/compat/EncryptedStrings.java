@@ -213,12 +213,8 @@ public final class EncryptedStrings {
     public static String DESC_TARGET_ESP() { return d(_DESC_TARGET_ESP, 3002); }
 
     // "Warden ESP"
-    private static final int[] _MOD_WARDEN_ESP = {30777,39420,48122,56787,65479,4543,13308,21902,30629,35253};
-    public static String MOD_WARDEN_ESP() { return d(_MOD_WARDEN_ESP, 3033); }
 
     // "Отображает таймер респавна сундуков Вардена"
-    private static final int[] _DESC_WARDEN_ESP = {57165,16098,7307,31419,22751,46812,38103,62150,53502,11930,2061,27232,18439,42557,33829,57947,49187,55888,15365,6767,31214,22403,46465,37812,61862,53208,10717,2995,27012,18409,42269,33661,57609,65342,56615,16202,6509,30588,21761,45922,37534,61573,52925};
-    public static String DESC_WARDEN_ESP() { return d(_DESC_WARDEN_ESP, 3034); }
 
     // "Души"
     private static final int[] _MODE_SOULS = {10080,50884,58586,33429};
